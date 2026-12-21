@@ -2,7 +2,7 @@ import { AppError, badRequest, notFound, UpstreamError } from "../../lib/errors.
 import { haversineMeters } from "../../lib/geo.js";
 import { addDays, epochToLisbonIso, epochToLisbonTime, lisbonNow, lisbonToEpoch } from "../../lib/time.js";
 import { type FeedMeta, type FeedStore, serviceDays, type Timetable } from "../feed/index.js";
-import { looksLikeCoordinates, parseLatLon, type PlaceResolver, type ResolvedPlace } from "../places.js";
+import { looksLikeCoordinates, parseLatLon, type PlaceResolver, type ResolvedPlace, stationNamed } from "../places.js";
 import { feedRef, TIMETABLE_ONLY } from "../schedule.js";
 import { buildNetwork, type Network, type NetworkFeeds, walkMetres, walkSeconds, type WalkModel } from "./network.js";
 import type { Endpoint, SearchOptions } from "./raptor.js";
@@ -285,11 +285,12 @@ export class PlannerService {
     return net;
   }
 
-  /** A station id, "lat,lon" or a place, with the stations one can walk to from it. */
+  /** A station id or name, "lat,lon" or a place, with the stations one can walk to from it. */
   private async end(input: string, c: Context): Promise<End> {
     const text = input.trim();
     const { net } = c;
-    const station = c.current.station(text);
+    // A station's name is that station, looked up in the query date's own feed.
+    const station = c.current.station(text) ?? (looksLikeCoordinates(text) ? null : stationNamed(text, c.current.stations));
     if (station) {
       const i = net.stationIndex.get(station.id)!;
       const stations: Endpoint = new Map([[i, [0, 0]]]);

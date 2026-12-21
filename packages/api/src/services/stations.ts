@@ -2,7 +2,9 @@ import { badRequest, notFound } from "../lib/errors.js";
 import { haversineMeters } from "../lib/geo.js";
 import { cmp, normalize, scoreText } from "../lib/text.js";
 import type { FeedMeta, FeedStore, Station, Timetable } from "./feed/index.js";
-import { looksLikeCoordinates, parseLatLon, type PlaceResolver, type ResolvedPlace } from "./places.js";
+import { looksLikeCoordinates, nameParts, parseLatLon, type PlaceResolver, type ResolvedPlace } from "./places.js";
+
+export { nameParts };
 
 export const DEFAULT_RADIUS_M = 1000;
 export const DEFAULT_LIMIT = 10;
@@ -47,9 +49,6 @@ export function stationView(t: Timetable, s: Station): StationView {
     directions: [...directions.values()].sort((a, b) => cmp(a.line, b.line) || cmp(a.headsign, b.headsign)),
   };
 }
-
-/** A name such as "NorteShopping I Sete Bicas" is two names for one station. */
-export const nameParts = (name: string): string[] => name.split(/\s+[I|]\s+/);
 
 /**
  * How well a station matches an already-normalized query (0 = not at all): id 200, then exact name, prefix, all
@@ -97,8 +96,9 @@ export class StationService {
         distanceM: place ? Math.round(haversineMeters(place.latitude, place.longitude, s.lat, s.lon)) : undefined,
       }))
       .filter((x) => (q === undefined || x.score > 0) && (x.distanceM === undefined || x.distanceM <= radiusM))
-      // Near a place, nearest first; otherwise the best name first. `t.stations` is already in name order.
-      .sort((a, b) => (a.distanceM ?? 0) - (b.distanceM ?? 0) || b.score - a.score);
+      // Near a place, nearest first (the station it names, if it names one, before any other); otherwise the best name
+      // first. `t.stations` is already in name order.
+      .sort((a, b) => Number(b.s.id === place?.stationId) - Number(a.s.id === place?.stationId) || (a.distanceM ?? 0) - (b.distanceM ?? 0) || b.score - a.score);
 
     return {
       ...feedRef(feed),

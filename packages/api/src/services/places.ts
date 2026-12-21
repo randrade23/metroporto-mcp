@@ -1,8 +1,9 @@
 /**
- * Place names to coordinates, through the TML hub's geocoder. The ranking (`placeFit`) is unir-mcp's.
+ * Place names to coordinates. A station's own name is answered from the station list (`stationNamed`); everything else
+ * goes to the TML hub's geocoder, ranked as unir-mcp does (`placeFit`).
  *
  * Privacy: the geocoder gets the place text and constants derived from the station list, nothing else, and the text is
- * never logged (errors carry our own messages only). "lat,lon" never leaves the process.
+ * never logged (errors carry our own messages only). "lat,lon" and station names never leave the process.
  */
 import { restoreAccents } from "../lib/accents.js";
 import { UpstreamError } from "../lib/errors.js";
@@ -26,6 +27,9 @@ export interface ResolvedPlace {
   longitude: number;
   /** No answer had every word of the query (in its name or area): the place may be the wrong one. */
   partialMatch?: true;
+  /** "station": the text named a station, so this is that station and nothing was geocoded. Absent otherwise. */
+  source?: "station";
+  stationId?: string;
 }
 
 export interface PlaceResolver {
@@ -40,6 +44,39 @@ export function parseLatLon(text: string): { latitude: number; longitude: number
 
 /** Two numbers with a comma, valid or not: never a place name. */
 export const looksLikeCoordinates = (text: string) => /^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$/.test(text);
+
+/** A name such as "NorteShopping I Sete Bicas" is two names for one station. */
+export const nameParts = (name: string): string[] => name.split(/\s+[I|]\s+/);
+
+/**
+ * Generic words a station's name may be wrapped in, as `normalize` leaves them (it drops "de", "da" and "do", so
+ * "estação de metro X" is "estacao metro x"). One prefix or one suffix is removed, never both.
+ */
+const GENERIC_PREFIXES = ["estacao metro ", "estacao ", "metro "];
+const GENERIC_SUFFIXES = [" metro station", " metro", " station"];
+
+/**
+ * The station a text names exactly, ignoring case, accents and punctuation: its whole name, or else one half of a
+ * double name, possibly inside the generic words above. Null if no station, or more than one, has that name: a
+ * partial or shared name is never guessed.
+ */
+export function stationNamed(text: string, stations: readonly Station[]): Station | null {
+  const q = normalize(text);
+  const candidates = [
+    q,
+    ...GENERIC_PREFIXES.filter((p) => q.startsWith(p)).map((p) => q.slice(p.length)),
+    ...GENERIC_SUFFIXES.filter((s) => q.endsWith(s)).map((s) => q.slice(0, -s.length)),
+  ];
+  const whole = (s: Station) => [s.name, nameParts(s.name).join(" ")];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    for (const names of [whole, (s: Station) => nameParts(s.name)]) {
+      const named = stations.filter((s) => names(s).some((n) => normalize(n) === candidate));
+      if (named.length) return named.length === 1 ? named[0]! : null;
+    }
+  }
+  return null;
+}
 
 interface Hit {
   name: string;
@@ -73,8 +110,9 @@ export class PlaceService implements PlaceResolver {
   }
 
   /**
-   * "lat,lon" is answered as given; anything else is geocoded and kept to the metro's surroundings.
-   * Null if nothing there matches. Throws UpstreamError (or a timeout) if the geocoder fails.
+   * "lat,lon" is answered as given, and a station's name with that station (with no other places: asking the geocoder
+   * for them would add its delay and failures to an answer that needs neither). Anything else is geocoded and kept to
+   * the metro's surroundings. Null if nothing there matches. Throws UpstreamError (or a timeout) if the geocoder fails.
    */
   async locate(text: string): Promise<{ place: ResolvedPlace; otherPlaces: ResolvedPlace[] } | null> {
     const query = text.trim();
@@ -86,6 +124,11 @@ export class PlaceService implements PlaceResolver {
     if (!q) return null;
 
     const { stations } = (await this.feeds.current()).timetable;
+    const station = stationNamed(query, stations);
+    if (station) {
+      const { id, name, lat, lon } = station;
+      return { place: { name, latitude: lat, longitude: lon, source: "station", stationId: id }, otherPlaces: [] };
+    }
     const area = surroundings(stations);
     const results = await this.geocode(query, area);
     const inArea = results.filter((r) => r.lat >= area.minLat && r.lat <= area.maxLat && r.lon >= area.minLon && r.lon <= area.maxLon);

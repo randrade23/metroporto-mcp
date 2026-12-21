@@ -89,20 +89,20 @@ describe("near", () => {
   it("a place: geocoded, kept to the metro's surroundings, re-ranked, with accents restored", async () => {
     const { get, web } = testApp({
       [GEOCODER]: geocoded(
-        hit("Loja Sao Bento", 41.1456, -8.6106, "Sé"),
-        hit("Sao Bento", 38.71, -9.15, "Lisboa"), // outside
-        hit("Sao Bento", 41.1455, -8.6104, "Sé"),
+        hit("Loja Capela Sao Bento", 41.1456, -8.6106, "Sé"),
+        hit("Capela Sao Bento", 38.71, -9.15, "Lisboa"), // outside
+        hit("Capela Sao Bento", 41.1455, -8.6104, "Sé"),
       ),
     });
-    const { body } = await get("/stations?near=S%C3%A3o%20Bento&radius=200");
-    expect(body.place).toEqual({ name: "São Bento", area: "Sé", latitude: 41.1455, longitude: -8.6104 });
-    expect(body.otherPlaces).toEqual([{ name: "Loja São Bento", area: "Sé", latitude: 41.1456, longitude: -8.6106 }]);
+    const { body } = await get("/stations?near=Capela%20S%C3%A3o&radius=200");
+    expect(body.place).toEqual({ name: "Capela São Bento", area: "Sé", latitude: 41.1455, longitude: -8.6104 });
+    expect(body.otherPlaces).toEqual([{ name: "Loja Capela São Bento", area: "Sé", latitude: 41.1456, longitude: -8.6106 }]);
     expect(names(body)).toEqual(["São Bento"]);
     const sent = web.requests[0]!.searchParams;
-    expect(sent.get("text")).toBe("São Bento");
+    expect(sent.get("text")).toBe("Capela São");
     expect([...sent.keys()].sort()).toEqual(["numResults", "place", "placeBias", "text"]);
     expect(sent.get("place")).toBe("41.2617,-8.6800"); // the middle of the stations, not anything of the caller's
-    await get("/stations?near=S%C3%A3o%20Bento");
+    await get("/stations?near=Capela%20S%C3%A3o");
     expect(web.requests).toHaveLength(1); // cached
   });
 
