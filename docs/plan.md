@@ -37,6 +37,7 @@ All tools are read-only. None is implemented yet.
 
 - Each date is answered from the newest feed that covers it. "Newest" is the later, in order, of: the newest file timestamp inside the zip, the start of validity, the end of validity, the source (operator, then extra URL, then portal), the content hash. A file that a source has replaced loses to that source's current file on any date the current one covers, and is kept only for the dates nothing else covers.
 - A feed's validity is the range of its calendar (with added dates), narrowed by `feed_info.txt` when present.
+- A request a loaded feed can answer never waits for a source: due refreshes run in the background.
 - A date no feed covers returns the error `TIMETABLE_NOT_PUBLISHED`, never an empty list.
 - Tools take exact ids. Names are searched only in `find_stations`.
 - Sorting is total and deterministic, so the same data gives the same output.

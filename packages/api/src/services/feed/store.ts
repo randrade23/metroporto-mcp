@@ -89,6 +89,9 @@ const newSource = (): Source => ({ checkedAt: null, failedAt: 0, failures: 0, cu
  *
  * The operator (and any extra URL) is read at most every 6 h, with conditional requests. The portal is read only when
  * no other loaded feed covers the date asked for. Nothing is fetched until the first call.
+ *
+ * A call that a loaded feed can answer never waits: any refresh that is due runs in the background and takes effect
+ * for later calls. Only a date nothing loaded answers (cold start, date not covered) waits for it.
  */
 export class FeedStore {
   private readonly fetchImpl: typeof fetch;
@@ -115,8 +118,7 @@ export class FeedStore {
    * UpstreamError / timeout if nothing at all could be loaded.
    */
   async forDate(date: IsoDate): Promise<FeedForDate> {
-    await this.prepare(date);
-    const found = this.peek(date);
+    const found = await this.prepare(date);
     if (found) return found;
     throw this.unavailable(date);
   }
@@ -127,7 +129,8 @@ export class FeedStore {
    */
   async current(): Promise<LoadedFeed> {
     const today = lisbonNow(this.now()).date;
-    await this.prepare(today);
+    const held = await this.prepare(today);
+    if (held) return { timetable: held.timetable, feed: held.feed };
     const best = this.pick(today) ?? [...this.entries].sort((a, b) => cmp(b.timetable.validUntil, a.timetable.validUntil) || this.newer(b, a))[0];
     if (!best) throw this.unavailable(today);
     return { timetable: best.timetable, feed: this.meta(best) };
@@ -163,7 +166,21 @@ export class FeedStore {
     });
   }
 
-  private async prepare(date: IsoDate): Promise<void> {
+  /** What answers for `date`: at once if something loaded does, else after the refreshes that are due. */
+  private async prepare(date: IsoDate): Promise<FeedForDate | null> {
+    // Taken before refreshing, so that a refresh finishing (and pruning) cannot take it away from this call.
+    const held = this.peek(date);
+    const refresh = this.refreshFor(date);
+    if (held) {
+      // `load` failures are recorded and logged per source; this is for anything else.
+      refresh.catch((err: unknown) => logFeedError("refresh", err));
+      return held;
+    }
+    await refresh;
+    return this.peek(date);
+  }
+
+  private async refreshFor(date: IsoDate): Promise<void> {
     await Promise.all([this.refreshIfDue("operator"), this.extraUrls.length ? this.refreshIfDue("extra") : undefined]);
     // The portal only fills gaps: once it has answered for a date it stays a candidate.
     if (!this.entries.some((e) => e.source !== "portal" && e.timetable.covers(date))) await this.refreshIfDue("portal");

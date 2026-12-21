@@ -14,6 +14,11 @@ afterEach(() => vi.restoreAllMocks());
 const mark = async (store: FeedStore, date: string) => (await store.forDate(date)).timetable.trip("AU1")!.headsign;
 const portalCalls = (f: Fake) => f.count(CKAN_SEARCH);
 const later = (f: Fake, ms = REFRESH_MS + 1) => (f.clock.now += ms);
+/** Moves past the TTL and lets the due refreshes finish (a covered date would not wait for them). */
+const refreshLater = async (f: Fake, store: FeedStore) => {
+  later(f);
+  await store.refresh();
+};
 
 const current = feedZip({ mark: "current" });
 const nextYear = feedZip({ mark: "2027", from: "2027-01-01", until: "2027-03-31", mtime: "2026-12-15T10:00:00" });
@@ -102,7 +107,7 @@ describe("choosing a feed", () => {
     const store = f.store();
     expect(await mark(store, "2026-12-21")).toBe("bad");
     f.routes[OPERATOR_ZIP] = current;
-    later(f);
+    await refreshLater(f, store);
     expect(await mark(store, "2026-12-21")).toBe("current");
     expect(store.loaded()).toHaveLength(1);
   });
@@ -148,7 +153,7 @@ describe("outages", () => {
     const store = f.store();
     await store.forDate("2026-12-21");
     f.routes[PAGE_URL] = 500;
-    later(f);
+    await refreshLater(f, store);
     expect(await mark(store, "2026-12-21")).toBe("current");
     expect(portalCalls(f)).toBe(0);
   });
@@ -158,7 +163,7 @@ describe("outages", () => {
     const store = f.store();
     await store.forDate("2026-12-21");
     f.routes[OPERATOR_ZIP] = new TextEncoder().encode("<html>maintenance</html>");
-    later(f);
+    await refreshLater(f, store);
     expect(await mark(store, "2026-12-21")).toBe("current");
     expect(await store.refresh()).toContainEqual({ source: "operator", ok: false, error: "The GTFS download is not a readable zip file." });
   });
@@ -233,6 +238,7 @@ describe("refresh", () => {
     await store.forDate("2026-12-21");
     expect(f.count(OPERATOR_ZIP)).toBe(1);
     later(f, 2);
+    await store.refresh();
     expect((await store.forDate("2026-12-21")).timetable).toBe(first);
     expect(f.requests.at(-1)!.headers).toMatchObject({ "if-none-match": '"v1"', "if-modified-since": "Mon, 26 Oct 2026 16:46:04 GMT" });
   });
@@ -244,7 +250,7 @@ describe("refresh", () => {
     const moved = "https://www.metrodoporto.pt/metrodoporto/uploads/document/file/900/google_transit.zip";
     f.routes[PAGE_URL] = page([moved, "GTFS"]);
     f.routes[moved] = current;
-    later(f);
+    await refreshLater(f, store);
     expect((await store.forDate("2026-12-21")).timetable).toBe(first);
     expect(f.count(moved)).toBe(1);
     expect(store.loaded()).toHaveLength(1);
@@ -297,5 +303,135 @@ describe("feed check", () => {
     const f = standard(current);
     f.routes[CKAN_SEARCH] = ckan();
     expect((await run(f)).ok).toBe(true);
+  });
+});
+
+describe("serving while refreshing", () => {
+  /** A store whose requests to `hung` URLs stay unanswered until released. */
+  function hanging(f: Fake, options: Parameters<Fake["store"]>[0] = {}) {
+    const hung = new Set<string>();
+    const waiting: { url: string; resume: (error?: Error) => void }[] = [];
+    const store = f.store({
+      fetchImpl: ((input, init) => {
+        const url = String(input);
+        if (!hung.has(url)) return f.fetch(input, init);
+        return new Promise<Response>((resolve, reject) => {
+          waiting.push({ url, resume: (error) => (error ? reject(error) : resolve(f.fetch(input, init))) });
+        });
+      }) as typeof fetch,
+      ...options,
+    });
+    const release = (error?: Error) => {
+      hung.clear();
+      for (const w of waiting.splice(0)) w.resume(error);
+    };
+    return { store, hung, waiting, release };
+  }
+  /** Whether a promise settles without any request being released. */
+  const settled = async (p: Promise<unknown>) => {
+    let done = false;
+    p.then(
+      () => (done = true),
+      () => (done = true),
+    );
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+    return done;
+  };
+
+  let unhandled: unknown[];
+  const record = (reason: unknown) => void unhandled.push(reason);
+  beforeEach(() => {
+    unhandled = [];
+    process.on("unhandledRejection", record);
+  });
+  afterEach(async () => {
+    await new Promise((r) => setImmediate(r));
+    process.off("unhandledRejection", record);
+    expect(unhandled).toEqual([]);
+  });
+
+  it("answers at once from a covering feed while the operator hangs, for every caller", async () => {
+    const f = standard(current);
+    const h = hanging(f);
+    const first = (await h.store.forDate("2026-12-21")).timetable;
+    h.hung.add(PAGE_URL);
+    later(f);
+    for (const call of [h.store.forDate("2026-12-21"), h.store.forDate("2026-12-22"), h.store.current()]) {
+      expect(await settled(call)).toBe(true);
+      expect((await call).timetable).toBe(first);
+    }
+    expect(h.waiting.map((w) => w.url)).toEqual([PAGE_URL]);
+    // The server's timer refreshing does not make callers wait either.
+    const timer = h.store.refresh();
+    expect(await settled(h.store.forDate("2026-12-21"))).toBe(true);
+    h.release();
+    await timer;
+  });
+
+  it("waits on a cold start", async () => {
+    const h = hanging(standard(current));
+    h.hung.add(PAGE_URL);
+    const calls = [h.store.forDate("2026-12-21"), h.store.current()];
+    for (const c of calls) expect(await settled(c)).toBe(false);
+    h.release();
+    for (const c of calls) expect((await c).feed.source).toBe("operator");
+  });
+
+  it("waits for a due refresh on an uncovered date, and does not force one that is not due", async () => {
+    const f = standard(current, [current]);
+    const h = hanging(f);
+    await h.store.forDate("2026-12-21");
+    await h.store.refresh({ portal: true });
+    h.hung.add(PAGE_URL);
+    expect(await settled(h.store.forDate("2027-01-04").catch(() => {}))).toBe(true);
+    expect(h.waiting).toEqual([]);
+    later(f);
+    const call = h.store.forDate("2027-01-04");
+    const outcome = expect(call).rejects.toMatchObject({ code: "TIMETABLE_NOT_PUBLISHED" });
+    expect(await settled(call)).toBe(false);
+    h.release();
+    await outcome;
+    expect(f.count(PAGE_URL)).toBe(2);
+  });
+
+  it("uses the new feed once the background refresh finishes; the old timetable stays usable", async () => {
+    const f = standard(current);
+    const h = hanging(f);
+    const old = await h.store.forDate("2026-12-21");
+    f.routes[OPERATOR_ZIP] = feedZip({ mark: "corrected", mtime: "2026-12-21T08:00:00" });
+    h.hung.add(OPERATOR_ZIP);
+    later(f);
+    expect(await mark(h.store, "2026-12-21")).toBe("current");
+    h.release();
+    await h.store.refresh();
+    expect(await mark(h.store, "2026-12-21")).toBe("corrected");
+    expect(h.store.loaded()).toHaveLength(1);
+    expect(old.timetable.trip("AU1")!.headsign).toBe("current");
+    expect(old.timetable.tripsOn("2026-12-21")).not.toHaveLength(0);
+  });
+
+  it("refreshes a covering portal feed's sources in the background too", async () => {
+    const f = standard(nextYear, [current]);
+    const h = hanging(f);
+    await h.store.forDate("2026-12-21");
+    h.hung.add(PAGE_URL).add(CKAN_SEARCH);
+    later(f);
+    expect(await settled(h.store.forDate("2026-12-21"))).toBe(true);
+    h.release();
+    await h.store.refresh({ portal: true });
+    expect(portalCalls(f)).toBe(2);
+  });
+
+  it("keeps a background failure to a log line", async () => {
+    const f = standard(current);
+    const h = hanging(f);
+    await h.store.forDate("2026-12-21");
+    h.hung.add(PAGE_URL);
+    later(f);
+    await h.store.forDate("2026-12-21");
+    h.release(new TypeError("down"));
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+    expect(logs.map((l) => JSON.parse(l))).toContainEqual(expect.objectContaining({ source: "operator" }));
+    expect(await mark(h.store, "2026-12-21")).toBe("current");
   });
 });
