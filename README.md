@@ -89,6 +89,16 @@ Tags: `sha-<short>`, `latest` (main), and semver on `v*` tags. The packages are 
 | `MCP_HTTP_TOKEN` | mcp, http only | unset; when set, `/mcp` requires `Authorization: Bearer …` |
 | `MCP_READONLY` | mcp | unset; `1` registers only read-only tools |
 
+## Stations, lines, fares and status (REST)
+
+| Endpoint | Answers |
+|---|---|
+| `GET /stations?query=&near=&radius=&limit=` | Stations by name or id (accents and case ignored), or near `lat,lon` or a place (straight-line `distanceM`; radius 1000 m by default). One of `query` and `near` is needed. |
+| `GET /stations/:id` | One station: zone, lines and the directions departing from it. |
+| `GET /lines?date=`, `GET /lines/:line?date=` | Lines with the ordered stations of each pattern, and whether they run on the date. `Bx` and `Bexp` both work. |
+| `GET /fares?from=&to=` | The feed's fares between two station ids; `ambiguous: true` when it lists more than one. |
+| `GET /status` | The operator's hand-written status per line: `ok`, `notice` or `unknown`. |
+
 ## Errors and logging
 
 API errors look like `{error:{code,message,details}}`.

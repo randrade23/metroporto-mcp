@@ -7,6 +7,7 @@ import { feedOptionsFromEnv, FeedStore } from "./services/feed/index.js";
 
 // Route modules, one import each (see routes/types.ts). Keep each under its own heading to avoid merge conflicts.
 // Stations, lines, fares, status:
+import { networkRoutes } from "./routes/network.js";
 
 // Departures, schedules, trips:
 
@@ -70,6 +71,7 @@ export function createApp(deps: AppDeps = {}) {
 
   // Domain routes, one `app.route("/", xRoutes(routeDeps))` each, under its heading (see docs/plan.md).
   // Stations, lines, fares, status:
+  app.route("/", networkRoutes(routeDeps));
 
   // Departures, schedules, trips:
 

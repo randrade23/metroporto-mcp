@@ -86,9 +86,22 @@ The feed has no exceptions for 24 or 31 December, and none are invented.
 - Four pairs list **two** fares: `VCD8`→`MAI1` and `VCD8`→`MAI2` {Z2, Z3}, `VCD3`→`MAI1` and `VCD3`→`MAI2` {Z3, Z4}. The reverse directions list only the lower one. Never pick one silently.
 - Aeroporto is in zone `VCD8`, Trindade in `PRT1`.
 
+**Checked against the operator's fares page** (<https://www.metrodoporto.pt/pages/287>, "Tarifário em vigor a partir do dia 1 de Janeiro de 2026", read on 2026-12-21), single "Andante Azul" title:
+
+| Fare | Z2 | Z3 | Z4 | Z5 | Z6 | Z7 | Z8 | Z9 |
+|---|---|---|---|---|---|---|---|---|
+| Operator's page | 1.40 | 1.85 | 2.30 | 2.80 | 3.25 | **3.75** | 4.20 | 4.65 |
+| Feed | 1.40 | 1.85 | 2.30 | 2.80 | 3.25 | **3.70** | | |
+
+**Z7 differs.** `/fares` reports the feed's price and says so. In the feed only the pair `PV_VC`–`VNG2` is Z7. The page lists the card (0,60 EUR) separately from the title prices.
+
 ## Line status
 
 The "Estado das Linhas" widget on <https://www.metrodoporto.pt/> is plain HTML (`#links_list_20`): for each line, an `<h4>` with the end stations and a `<p>` with hand-written text (`Ok` / `OK`). It has six entries, lines A to F; `Bx` is not listed.
+
+- The `<h4>` abbreviates ("Sr. de Matosinhos", "Hospital S. João"), and names one pair of ends per line.
+- "Estádio do Dragão - Póvoa de Varzim" fits both `B` and `Bx`. The icon's file name (`linha_b-01…`, also spelt `lina_`) settles it; without it the entry is reported unmatched.
+- `/status` finds the widget by its heading "Estado das Linhas", else by its id, and caches a reading for 2 minutes (a failure for 30 seconds).
 
 ## Realtime
 
@@ -104,4 +117,4 @@ Linha Rosa (São Bento – Casa da Música) was announced to open by March 2027,
 
 ## Geocoding
 
-For place names, the TML hub's `/motis/geocode` works for Porto (see the `unir-mcp` repository).
+For place names, the TML hub's `/motis/geocode` works for Porto (see the `unir-mcp` repository). Answers are kept to the rectangle around the stations plus 0.05° (about 5 km), and re-ranked as `unir-mcp` does (`services/places.ts`). The geocoder is sent the place text, a result count and a bias towards the middle of the stations.
