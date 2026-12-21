@@ -2,10 +2,22 @@ import { Hono, type Context } from "hono";
 import { routePath } from "hono/route";
 import { AppError, UpstreamError } from "./lib/errors.js";
 import { logRequestError } from "./lib/log.js";
+import type { RouteDeps } from "./routes/types.js";
+import { feedOptionsFromEnv, FeedStore } from "./services/feed/index.js";
+
+// Route modules, one import each (see routes/types.ts). Keep each under its own heading to avoid merge conflicts.
+// Stations, lines, fares, status:
+
+// Departures, schedules, trips:
+
+// Planner:
 
 export interface AppDeps {
   /** Optional shared secret; when set, requests must send `Authorization: Bearer <token>`. */
   apiToken?: string;
+  /** Defaults to a store configured from the environment. It fetches nothing until a request needs it. */
+  feeds?: FeedStore;
+  now?: () => number;
 }
 
 export function createApp(deps: AppDeps = {}) {
@@ -53,7 +65,15 @@ export function createApp(deps: AppDeps = {}) {
     });
   }
 
-  // Domain routes go here (see docs/plan.md), below the auth middleware.
+  const now = deps.now ?? Date.now;
+  const routeDeps: RouteDeps = { feeds: deps.feeds ?? new FeedStore({ ...feedOptionsFromEnv(), now }), now };
+
+  // Domain routes, one `app.route("/", xRoutes(routeDeps))` each, under its heading (see docs/plan.md).
+  // Stations, lines, fares, status:
+
+  // Departures, schedules, trips:
+
+  // Planner:
 
   return app;
 }

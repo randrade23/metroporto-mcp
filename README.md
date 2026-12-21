@@ -8,7 +8,7 @@ An unofficial MCP server for **Metro do Porto**. It is meant to answer questions
 - whether a line is reported as running normally
 
 > [!NOTE]
-> **Early scaffold: no tools are implemented yet.** The servers start, authenticate and answer health checks. See [docs/plan.md](docs/plan.md).
+> **Early stage: no tools are implemented yet.** The API can find, load and index the timetable, and the servers authenticate and answer health checks. See [docs/plan.md](docs/plan.md).
 
 ```
 agent ──MCP/stdio or HTTP──▶ packages/mcp ──HTTP──▶ packages/api ──HTTPS──▶ Metro do Porto GTFS (CKAN fallback)
@@ -29,6 +29,7 @@ agent ──MCP/stdio or HTTP──▶ packages/mcp ──HTTP──▶ packages
 pnpm install
 pnpm dev:api            # http://127.0.0.1:8789
 pnpm test
+pnpm feed-check         # reads the real sources: do discovery and parsing work, are 7+ days left?
 ```
 
 MCP client config (e.g. Claude Desktop / Claude Code):
@@ -77,7 +78,11 @@ Tags: `sha-<short>`, `latest` (main), and semver on `v*` tags. The packages are 
 |---|---|---|
 | `PORT`, `HOST` | api | `8789`, `127.0.0.1` |
 | `METRO_API_TOKEN` | api + mcp | unset; when set, the API requires `Authorization: Bearer …` |
-| `NODE_OPTIONS` | api image | `--max-old-space-size=160`, for a 256 MiB container (not yet measured) |
+| `NODE_OPTIONS` | api image | `--max-old-space-size=160`, for a 256 MiB container (about 4.4 MB of heap per loaded feed) |
+| `METRO_PAGE_URL` | api | `https://www.metrodoporto.pt/pages/337`, the operator page that links the GTFS zip |
+| `METRO_CKAN_URL` | api | `https://dadosabertos.cm-porto.pt`, the open-data portal (fallback) |
+| `METRO_EXTRA_FEED_URLS` | api | unset; comma-separated https URLs of extra GTFS zips to consider |
+| `METRO_FEED_WARMUP` | api | on; `0` stops the server loading the timetable at start and checking it every 15 minutes |
 | `METRO_API_URL` | mcp | `http://127.0.0.1:8789` |
 | `MCP_TRANSPORT` | mcp | `stdio` (or `http`) |
 | `MCP_HTTP_HOST`, `MCP_HTTP_PORT` | mcp, http only | `127.0.0.1`, `8796` |

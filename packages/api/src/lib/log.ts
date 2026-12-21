@@ -29,3 +29,8 @@ export function logRequestError(entry: RequestLog): void {
   const { err, ...rest } = entry;
   console.error(JSON.stringify({ level: "error", msg: "request failed", ...rest, error: errorMeta(err) }));
 }
+
+/** A data source could not be read: its name and the error's name and code, never the URL or message. */
+export function logFeedError(source: string, err: unknown): void {
+  console.error(JSON.stringify({ level: "error", msg: "feed load failed", source: token(source), error: errorMeta(err) }));
+}

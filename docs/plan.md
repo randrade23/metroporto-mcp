@@ -35,7 +35,8 @@ All tools are read-only. None is implemented yet.
 
 ## Rules
 
-- Each date is answered from the newest feed that covers it.
+- Each date is answered from the newest feed that covers it. "Newest" is the later, in order, of: the newest file timestamp inside the zip, the start of validity, the end of validity, the source (operator, then extra URL, then portal), the content hash. A file that a source has replaced loses to that source's current file on any date the current one covers, and is kept only for the dates nothing else covers.
+- A feed's validity is the range of its calendar (with added dates), narrowed by `feed_info.txt` when present.
 - A date no feed covers returns the error `TIMETABLE_NOT_PUBLISHED`, never an empty list.
 - Tools take exact ids. Names are searched only in `find_stations`.
 - Sorting is total and deterministic, so the same data gives the same output.
@@ -44,12 +45,17 @@ All tools are read-only. None is implemented yet.
 
 ## Feed check
 
-A daily CI workflow fails if the feed link breaks, the feed's schema changes, or fewer than 7 days of timetable remain.
+A daily workflow (`.github/workflows/feed-check.yml`, `pnpm feed-check`) fails if the operator's link or an extra URL breaks, the feed's schema changes, or fewer than 7 days of timetable remain over all available feeds. A portal failure alone is reported but does not fail it.
+
+## Code layout
+
+- `packages/api/src/services/feed/`: the feed layer; import from its `index.ts`.
+- `packages/api/src/routes/`: one route module per area, mounted by one line in `app.ts`.
 
 ## Phases
 
 - [x] **0. Research and scaffold.** Data sources identified. Private GitHub repo, API and MCP skeletons, Docker images, CI.
-- [ ] **1. Feed.** Link discovery, download and CKAN fallback, GTFS parsing, per-date feed choice, daily feed check.
+- [x] **1. Feed.** Link discovery, download and CKAN fallback, GTFS parsing, per-date feed choice, daily feed check (`packages/api/src/services/feed/`). Measured with the real feed: about 4.4 MB of heap per loaded feed; the image, limited to 256 MiB, idles at about 52 MiB with one loaded.
 - [ ] **2. Stations, lines and timetables.** `find_stations`, `get_lines`, `get_departures`, `get_line_schedule`, `get_trip`.
 - [ ] **3. Planning, fares and status.** `plan_trip`, `get_fare`, `get_line_status`.
 - [ ] **4. Release.** Fill in the expected tool list, smoke test, measure the API's memory (the image sets `--max-old-space-size=160` for a 256 MiB container, not yet measured), plug into transportai.pt.
@@ -57,6 +63,6 @@ A daily CI workflow fails if the feed link breaks, the feed's schema changes, or
 ## Open questions
 
 - The feed expires on 2026-12-31 and has no 2027 service yet.
-- The weekday-holiday `BexDF` / `BexpU` quirk: check the official PDF before correcting anything.
+- The feed-check workflow fails once fewer than 7 days remain (from 2026-12-26 unless a 2027 feed is published).
 - No exceptions for 24 or 31 December in the feed.
 - No licence on either source: ask for permission before a public launch.

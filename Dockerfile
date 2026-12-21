@@ -28,8 +28,8 @@ WORKDIR /app
 COPY --from=build --chown=nonroot:nonroot /out/api/package.json ./
 COPY --from=build --chown=nonroot:nonroot /out/api/node_modules ./node_modules
 COPY --from=build --chown=nonroot:nonroot /out/api/dist ./dist
-# The dataset is tiny (about 64k stop_times), so a 256 MiB container should be plenty; the heap is kept well below that
-# to leave room for buffers and the runtime. Not measured yet: check it once the timetable is loaded and adjust.
+# The dataset is tiny (about 64k stop_times: some 4.4 MB of heap per loaded feed), so a 256 MiB container is plenty; the
+# heap is kept well below that to leave room for buffers and the runtime.
 # Override with NODE_OPTIONS for a different limit.
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8789 NODE_OPTIONS=--max-old-space-size=160
 EXPOSE 8789

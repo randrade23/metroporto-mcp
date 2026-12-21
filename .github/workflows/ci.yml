@@ -58,7 +58,7 @@ jobs:
       - name: Run both images and smoke test
         run: |
           docker network create metroporto
-          docker run -d --name api --network metroporto metroporto-mcp-api:ci
+          docker run -d --name api --network metroporto -e METRO_FEED_WARMUP=0 metroporto-mcp-api:ci
           docker run -d --name server --network metroporto -e METRO_API_URL=http://api:8789 -p 8796:8796 metroporto-mcp-server:ci
           for i in $(seq 1 30); do
             curl -fsS http://localhost:8796/healthz && break

@@ -2,6 +2,8 @@
 
 Facts below were checked on **2026-12-21**. Re-check them before relying on them: feeds and pages change.
 
+The GTFS, portal and fare facts were **re-verified on 2026-12-21** against fresh downloads while building the feed layer (`METRO_LIVE=1` test and `pnpm feed-check`). The line-status widget, realtime, licence, network-change and geocoding sections were not re-checked then.
+
 ## Summary
 
 - Timetable: the operator's GTFS zip, with the Porto open-data portal as a fallback.
@@ -18,6 +20,9 @@ Facts below were checked on **2026-12-21**. Re-check them before relying on them
 
 - Package `horarios-paragens-e-rotas-metro-porto`, found with <https://dadosabertos.cm-porto.pt/api/3/action/package_search?q=metro>.
 - The newest zip, "07-09-2026", has a calendar ending 2026-10-25, so it lags behind the operator.
+- Resource order and `last_modified` are not chronological (old files were uploaded together), so files are ordered by the date in their name.
+- Some download URLs end in `___`, not `.zip`, and one `url`-format resource points back to the operator's page.
+- The newest zip has no `feed_info.txt`, and its `calendar_dates.txt` also names an undefined service `CDFF` (besides `BexDF`).
 
 ## Feed content (the operator's zip)
 
@@ -38,7 +43,8 @@ Facts below were checked on **2026-12-21**. Re-check them before relying on them
 ### Format details
 
 - `agency_id` is empty.
-- Times are not zero-padded (`6:01:00`) and go up to `25:41` (168 trips pass 24:00). None start before 04:00.
+- Times are not zero-padded (`6:01:00`) and go up to `25:41` (168 trips pass 24:00). The earliest departure is `05:44`.
+- `stop_sequence` starts at 0. `fare_rules.txt` starts with a BOM.
 - `arrival_time` equals `departure_time` everywhere. `pickup_type` and `drop_off_type` are empty.
 - `trip_headsign` always equals the name of the trip's last stop.
 - No duplicate trips and no orphan references.
@@ -58,11 +64,20 @@ Facts below were checked on **2026-12-21**. Re-check them before relying on them
 
 ### Holiday quirk
 
-`calendar_dates.txt` adds a service `BexDF` on five dates (2026-10-05, 11-01, 12-01, 12-08 and 12-25), but `BexDF` exists in no calendar or trip, and `BexpU` (the weekday express) is never removed. So on weekday holidays the feed runs the `Bx` express on top of the holiday timetable (25 December: 924 trips including `BexpU`).
+`calendar_dates.txt` adds a service `BexDF` on five dates (2026-10-05, 11-01, 12-01, 12-08 and 12-25), but `BexDF` exists in no calendar or trip, and `BexpU` (the weekday express) is never removed. So on weekday holidays the raw feed runs the `Bx` express on top of the holiday timetable (25 December: 924 trips including 54 of `BexpU`). 11-01 is a Sunday, so only the other four dates are affected.
 
-This is probably a feed error. It must be checked against the official PDF timetable before any correction is made.
+**Checked against the official timetable: it is a feed error.** The operator's frequency sheet (`frequencias_setembro_26.pdf`, valid from 7 September 2026, linked on `/pages/337`) has a `Bx` column whose "Domingos e Feriados / Sunday & Holidays" table reads `06 - 01 > ---` (no service), as does Saturday's. The full timetable (`horarios_setembro_26.pdf`) marks the express only on the weekday pages of line B.
 
-The feed has no exceptions for 24 or 31 December.
+The API therefore ignores a service on a date when all of these hold (`services/feed/calendar.ts`, no dates or ids built in):
+
+1. the date is Monday to Friday;
+2. `calendar_dates.txt` adds a Sunday-only service and removes a Monday-to-Friday one (the feed itself treats it as a holiday);
+3. the service is Monday-to-Friday only and survived the exceptions;
+4. none of its lines has any trip in a Sunday-only service.
+
+The affected service and dates are listed in the feed's warnings.
+
+The feed has no exceptions for 24 or 31 December, and none are invented.
 
 ### Fares
 
