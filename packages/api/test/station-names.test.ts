@@ -1,7 +1,7 @@
 /** A station's name is that station, without asking the geocoder. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Station } from "../src/services/feed/index.js";
-import { PlaceService, stationNamed } from "../src/services/places.js";
+import { placeFit, PlaceService, stationNamed } from "../src/services/places.js";
 import { standard } from "./helpers.js";
 import { FEED, fakeFetch, GEOCODER, geocoded, hit, STATIONS, testApp } from "./network-fixtures.js";
 import { api, type Json } from "./planner-helpers.js";
@@ -114,5 +114,47 @@ describe("planner ends given by station name", () => {
       ["W1", "SAME_STATION"],
       ["Station T4", "T4"],
     ]);
+  });
+});
+
+describe("placeFit", () => {
+  // Invented places.
+  const fit = (q: string, name: string, category?: string, area?: string) => placeFit({ name, category, area }, q);
+  const inOrder = (q: string, ...places: [string, string?][]) => {
+    const scores = places.map(([name, category]) => fit(q, name, category));
+    expect(scores, JSON.stringify(places)).toEqual([...scores].sort((a, b) => b - a));
+    expect(new Set(scores).size, JSON.stringify(places)).toBe(scores.length);
+  };
+
+  it("ranks whole words over the start of a word, and the exact name over a longer one", () => {
+    inOrder("lima", ["Lima"], ["Lima Velha"], ["Café Lima"], ["LimaBike"], ["Café LimaBike"]);
+  });
+
+  it("prefers the name with fewer words beyond the query's", () => {
+    inOrder("escola norte", ["Loja da Escola do Norte"], ["Centro de Desporto da Escola do Norte"]);
+  });
+
+  it("lets a town named by the query win over a namesake that is no settlement", () => {
+    // A city of that name, a parish of that name, a city holding the word, then anything else of that name.
+    inOrder("lima", ["Lima", "place_6"], ["Lima", "place_capital_8"], ["Vila Nova de Lima", "place_6"], ["Lima do Monte", "suburb"], ["Lima", "mast_general"]);
+    // A parish or village holding the word further on is just a longer name.
+    expect(fit("lima", "Vale de Lima", "place_capital_8")).toBeLessThan(fit("lima", "Lima", "mast_general"));
+    // Typing: a town whose word only begins with the query gets no help.
+    expect(fit("lim", "Lima", "place_6")).toBe(fit("lim", "Lima"));
+  });
+
+  it("keeps matches that need the area below any match on the name, and others at 0", () => {
+    expect(fit("lima porto", "Lima", "place_6", "Porto")).toBeLessThan(fit("lima porto", "Limas do Porto"));
+    expect(fit("lima porto", "Lima", "place_6", "Braga")).toBe(0);
+  });
+});
+
+describe("a bare town name", () => {
+  it("answers the town the geocoder lists after its namesakes, keeping its order among equals", async () => {
+    const town = { ...hit("Vila Nova de Lima", 41.19, -8.64), category: "place_6" };
+    const web = fakeFetch({ [GEOCODER]: geocoded(hit("LimaBike", 41.2, -8.65), hit("Lima", 41.21, -8.66), hit("Lima", 41.22, -8.67), town) });
+    const found = (await new PlaceService(standard(FEED).store(), { fetchImpl: web.fetch }).locate("Lima"))!;
+    expect(found.place.name).toBe("Vila Nova de Lima");
+    expect(found.otherPlaces.map((p) => p.latitude)).toEqual([41.21, 41.22, 41.2]);
   });
 });

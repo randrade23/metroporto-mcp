@@ -1,6 +1,6 @@
 /**
  * Place names to coordinates. A station's own name is answered from the station list (`stationNamed`); everything else
- * goes to the TML hub's geocoder, ranked as unir-mcp does (`placeFit`).
+ * goes to the TML hub's geocoder, whose answers are re-ranked (`placeFit`, grown from unir-mcp's).
  *
  * Privacy: the geocoder gets the place text and constants derived from the station list, nothing else, and the text is
  * never logged (errors carry our own messages only). "lat,lon" and station names never leave the process.
@@ -83,6 +83,8 @@ interface Hit {
   lat: number;
   lon: number;
   areas: { name: string; default?: boolean }[];
+  /** The geocoder's map-icon name: for a settlement "place_6", "place_capital_8", "suburb", "hamlet" and so on. */
+  category?: string;
 }
 
 export interface PlaceServiceOptions {
@@ -135,7 +137,7 @@ export class PlaceService implements PlaceResolver {
     const ranked = inArea
       .map((hit, i) => {
         const areaName = hit.areas.find((a) => a.default)?.name;
-        return { hit, i, areaName, fit: placeFit({ name: hit.name, area: areaName }, q) };
+        return { hit, i, areaName, fit: placeFit({ name: hit.name, area: areaName, category: hit.category }, q) };
       })
       .sort((a, b) => b.fit - a.fit || a.i - b.i)
       .slice(0, 5);
@@ -182,7 +184,15 @@ export class PlaceService implements PlaceResolver {
     if (!env || env.error || !Array.isArray(env.data)) throw new UpstreamError('The place search service failed. Pass "lat,lon" instead.');
     return env.data.flatMap((r: Partial<Hit> | null): Hit[] =>
       r && typeof r.name === "string" && Number.isFinite(r.lat) && Number.isFinite(r.lon)
-        ? [{ name: r.name, lat: r.lat!, lon: r.lon!, areas: Array.isArray(r.areas) ? r.areas.filter((a) => typeof a?.name === "string") : [] }]
+        ? [
+            {
+              name: r.name,
+              lat: r.lat!,
+              lon: r.lon!,
+              areas: Array.isArray(r.areas) ? r.areas.filter((a) => typeof a?.name === "string") : [],
+              ...(typeof r.category === "string" ? { category: r.category } : {}),
+            },
+          ]
         : [],
     );
   }
@@ -220,13 +230,30 @@ function accentSources(hit: Hit, results: Hit[], stations: readonly Station[]): 
   ];
 }
 
+/** Cities and towns: "place_6" and the like (the smaller the number, the bigger the place). Parishes are 8. */
+const CITY = /^(city|town|place_(capital_)?[2-7])$/;
+/** Anything else people live in: parishes, parts of a city, villages. */
+const SETTLEMENT = /^(place_(capital_)?\d+|village|suburb|quarter|neighbourhood|hamlet|locality)$/;
+
 /**
- * How well a geocoded place accounts for the query, to re-rank the geocoder's fuzzy answers (higher is better):
- * 0 when some query word is in neither the name nor the area; otherwise a place whose area is only partly named
- * scores lower than one whose area is named whole. Of the names holding every word, those beginning with them (101)
- * rank above the rest (100). Ties keep the geocoder's order.
+ * How well a geocoded place accounts for the query, to re-rank the geocoder's fuzzy answers (higher is better).
+ * Ties keep the geocoder's order. When every query word is in the name, or begins a word of it:
+ *
+ *  600  a city or town of exactly that name
+ *  500  another settlement (parish, quarter, village...) of exactly that name
+ *  400  a city or town with all those words in its name: "Vila Nova de Gaia" for "Gaia"
+ *  350  another settlement whose name begins with those words: "Baixa do Porto" for "Baixa"
+ *  300  anything of exactly that name
+ *  200  the words are whole words of a longer name
+ *  100  some are only the start of a word, as when typing
+ *
+ * In the last two, a name that begins with the words gets 20, any other 10, less one for each word it has beyond them
+ * (at most 9): the shorter name is more likely the thing itself.
+ *
+ * Otherwise 0 when some query word is in neither the name nor the area; else 1 to 99, lower the less of the area the
+ * query names.
  */
-export function placeFit(p: { name: string; area?: string }, q: string): number {
+export function placeFit(p: { name: string; area?: string; category?: string }, q: string): number {
   const words = q.split(" ").filter(Boolean);
   if (!words.length) return 0;
   const name = normalize(p.name).split(" ");
@@ -234,7 +261,19 @@ export function placeFit(p: { name: string; area?: string }, q: string): number 
   const has = (ws: string[], w: string) => ws.some((x) => x.startsWith(w));
   const fromArea = words.filter((w) => !has(name, w));
   if (!fromArea.every((w) => has(area, w))) return 0;
-  if (!fromArea.length) return words.every((w, i) => name[i]?.startsWith(w)) ? 101 : 100;
-  const unnamed = area.filter((a) => !words.some((w) => a.startsWith(w))).length;
-  return 99 - Math.min(unnamed, 98);
+  if (fromArea.length) {
+    const unnamed = area.filter((a) => !words.some((w) => a.startsWith(w))).length;
+    return 99 - Math.min(unnamed, 98);
+  }
+  const whole = words.every((w) => name.includes(w));
+  const exact = name.join(" ") === words.join(" ");
+  const city = CITY.test(p.category ?? "");
+  const settlement = SETTLEMENT.test(p.category ?? "");
+  if (exact && city) return 600;
+  if (exact && settlement) return 500;
+  if (whole && city) return 400;
+  const begins = words.every((w, i) => (whole ? name[i] === w : name[i]?.startsWith(w)));
+  if (whole && begins && settlement) return 350;
+  if (exact) return 300;
+  return (whole ? 200 : 100) + (begins ? 20 : 10) - Math.min(name.length - words.length, 9);
 }

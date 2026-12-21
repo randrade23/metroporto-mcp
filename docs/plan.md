@@ -59,6 +59,7 @@ A daily workflow (`.github/workflows/feed-check.yml`, `pnpm feed-check`) fails i
 `GET /plan?from=&to=&date=&after=&maxTransfers=&maxWalk=&limit=` and `GET /plan-many?from=&to=&to=…` (1 to 12 destinations). Code: `services/planner/`, `routes/plan.ts`. Each end is a station id or name, `lat,lon`, or a place name (`services/places.ts`). Answers carry `realtime: false`, `source: "timetable"` and `feed`.
 
 - A station's name (case, accents and punctuation aside), or a half of a double name that only one station has, is that station, here and in `/stations?near=`: the geocoder is not asked, so no `otherPlaces` are given. It may be wrapped in "estação [de/da/do]", "metro [de/da/do]" or "estação de metro" before it, or "metro", "station" or "metro station" after it. Partial and shared names are geocoded. A station named like a town wins over the town.
+- Geocoder answers are re-ranked (`placeFit`): a settlement named by the query first (by the geocoder's `category`), so a bare town name is the town when the geocoder returns it; then exact names, whole words, and words only begun, shorter names first. Ties keep the geocoder's order.
 - RAPTOR over the timetable of the date, the day before (trains past midnight) and the day after. No realtime.
 - Options are those no other beats on leaving later, arriving earlier and changing less.
 - Walking is 1.2 m/s over 1.3 × the straight line: up to `maxWalk` (800 m) at either end, up to 400 m between stations. Walking all the way is offered when the ends are within `maxWalk`, and trains slower than that are not.
