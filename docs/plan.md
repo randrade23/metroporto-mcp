@@ -61,6 +61,7 @@ A daily workflow (`.github/workflows/feed-check.yml`, `pnpm feed-check`) fails i
 - RAPTOR over the timetable of the date, the day before (trains past midnight) and the day after. No realtime.
 - Options are those no other beats on leaving later, arriving earlier and changing less.
 - Walking is 1.2 m/s over 1.3 × the straight line: up to `maxWalk` (800 m) at either end, up to 400 m between stations. Walking all the way is offered when the ends are within `maxWalk`, and trains slower than that are not.
+- At a place or `lat,lon` end, nobody walks further to save a trivial time when the train they are on goes closer: the first train is boarded, and the last one left, at its station with the shortest walk, if that means leaving at most 3 minutes earlier or arriving at most 3 minutes later and saves at least 50 m. Options are compared after this. Station id ends are not moved.
 - A change takes at least 2 minutes and waits at most 60.
 - Where two trains share several stations, the change is where there is most time for it; stations within a minute of that are equal, and among them one named in `transfers.txt` wins, then the first along the first train. So a branch is never passed and ridden back, and on the trunk the direct train is preferred outright.
 - Between journeys with the same times and changes: less walking, then more changes at named stations, then line and trip id.

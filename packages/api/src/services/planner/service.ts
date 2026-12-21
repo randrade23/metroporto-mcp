@@ -15,6 +15,10 @@ export interface PlannerOptions extends WalkModel, SearchOptions {
   maxWalkM: number;
   maxTransfers: number;
   limit: number;
+  /** At a place or "lat,lon" end, the most a shorter walk on the same train may cost in time (see `walkLess`). */
+  closerStationToleranceSeconds: number;
+  /** The least a walk must shorten by for that. */
+  closerStationMinSavedM: number;
 }
 
 export const PLANNER_DEFAULTS: PlannerOptions = {
@@ -26,6 +30,8 @@ export const PLANNER_DEFAULTS: PlannerOptions = {
   maxWalkM: 800,
   maxTransfers: 2,
   limit: 5,
+  closerStationToleranceSeconds: 3 * 60,
+  closerStationMinSavedM: 50,
 };
 
 /** Most destinations of one planMany call. */
@@ -325,7 +331,14 @@ export class PlannerService {
   private route(c: Context, from: End, dests: End[]): Outcome[] {
     const { o, net, t0 } = c;
     const window = { from: t0, until: t0 + HORIZON_S, maxRides: o.maxTransfers + 1, limit: o.limit };
-    const found = search(net, from.stations, dests.map((d) => d.stations), window, o);
+    const isPlace = (end: End) => end.ref.type === "place";
+    const closer = (ends: End[]) => ({
+      toleranceSeconds: o.closerStationToleranceSeconds,
+      minSavedM: o.closerStationMinSavedM,
+      origin: isPlace(from),
+      dests: ends.map(isPlace),
+    });
+    const found = search(net, from.stations, dests.map((d) => d.stations), window, o, closer(dests));
     const walks = dests.map((d) => walkOption(from.ref, d.ref, c));
     /** A ride that takes as long as walking is pointless: leave at the same time on foot and be there sooner. */
     const useful = (k: number) => (x: Option) => !walks[k] || x.arrive - x.leave < walks[k]!.seconds;
@@ -334,7 +347,14 @@ export class PlannerService {
     const served = (k: number) => from.stations.size > 0 && dests[k]!.stations.size > 0;
     const late = dests.map((_, k) => k).filter((k) => served(k) && !found[k]!.length);
     const nextFound = late.length
-      ? search(net, from.stations, late.map((k) => dests[k]!.stations), { ...window, from: window.until + 1, until: t0 + NEXT_SEARCH_S, limit: 1 }, o)
+      ? search(
+          net,
+          from.stations,
+          late.map((k) => dests[k]!.stations),
+          { ...window, from: window.until + 1, until: t0 + NEXT_SEARCH_S, limit: 1 },
+          o,
+          closer(late.map((k) => dests[k]!)),
+        )
       : [];
 
     return dests.map((to, k) => {
