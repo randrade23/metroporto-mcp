@@ -13,6 +13,7 @@ import { networkRoutes } from "./routes/network.js";
 import { timetableRoutes } from "./routes/timetables.js";
 
 // Planner:
+import { planRoutes } from "./routes/plan.js";
 
 export interface AppDeps {
   /** Optional shared secret; when set, requests must send `Authorization: Bearer <token>`. */
@@ -78,6 +79,7 @@ export function createApp(deps: AppDeps = {}) {
   app.route("/", timetableRoutes(routeDeps));
 
   // Planner:
+  app.route("/", planRoutes(routeDeps));
 
   return app;
 }

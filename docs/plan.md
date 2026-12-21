@@ -54,6 +54,19 @@ All tools are read-only. None is implemented yet.
 
 A daily workflow (`.github/workflows/feed-check.yml`, `pnpm feed-check`) fails if the operator's link or an extra URL breaks, the feed's schema changes, or fewer than 7 days of timetable remain over all available feeds. A portal failure alone is reported but does not fail it.
 
+## Journey planner
+
+`GET /plan?from=&to=&date=&after=&maxTransfers=&maxWalk=&limit=` and `GET /plan-many?from=&to=&to=…` (1 to 12 destinations). Code: `services/planner/`, `routes/plan.ts`. Each end is a station id, `lat,lon`, or a place name (`services/places.ts`). Answers carry `realtime: false`, `source: "timetable"` and `feed`.
+
+- RAPTOR over the timetable of the date, the day before (trains past midnight) and the day after. No realtime.
+- Options are those no other beats on leaving later, arriving earlier and changing less.
+- Walking is 1.2 m/s over 1.3 × the straight line: up to `maxWalk` (800 m) at either end, up to 400 m between stations. Walking all the way is offered when the ends are within `maxWalk`, and trains slower than that are not.
+- A change takes at least 2 minutes and waits at most 60.
+- Where two trains share several stations, the change is where there is most time for it; stations within a minute of that are equal, and among them one named in `transfers.txt` wins, then the first along the first train. So a branch is never passed and ridden back, and on the trunk the direct train is preferred outright.
+- Between journeys with the same times and changes: less walking, then more changes at named stations, then line and trip id.
+- Only options leaving within 2 hours are listed. With none, `itineraries` is empty, `note` says why and `nextJourney` is the first one after that, if the timetable covers it.
+- Unlike `unir-mcp` there are no `backups`: with no live times and frequent trains, the next options say the same.
+
 ## Code layout
 
 - `packages/api/src/services/feed/`: the feed layer; import from its `index.ts`.
