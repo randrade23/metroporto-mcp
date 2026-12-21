@@ -7,7 +7,17 @@ import { type Register, type RegisterTools, registerTools } from "./tools.js";
  * Every tool this server offers that only reads. Read-only mode (`MCP_READONLY=1`) registers only the tools in this set, so
  * a tool that changes anything must stay out of it.
  */
-export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([]);
+export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
+  "find_stations",
+  "get_lines",
+  "get_departures",
+  "get_line_schedule",
+  "get_trip",
+  "plan_trip",
+  "plan_trips",
+  "get_fare",
+  "get_line_status",
+]);
 
 export interface ServerOptions {
   /** Register only the read-only tools. */
@@ -24,7 +34,10 @@ export function createServer(api: ApiClient, options: ServerOptions = {}): McpSe
     {
       instructions:
         "Unofficial tools for Metro do Porto, the light rail network of the Porto metropolitan area, from its published GTFS " +
-        "timetable. There is no realtime data: departure times are timetable times, never live. Times are Portugal local time.",
+        "timetable. Stations have ids (digits, e.g. \"5726\"): use find_stations to get them from names or places, then pass ids on. " +
+        "plan_trip, plan_trips and find_stations' near also take an exact station name, \"lat,lon\" or a place. Lines are " +
+        "letters (\"A\", \"D\", \"Bx\"). There is no realtime data: every time is a timetable time in Portugal local time, never " +
+        "live. TIMETABLE_NOT_PUBLISHED means the timetable for that date is not published, not that there is no service.",
     },
   );
 

@@ -38,9 +38,9 @@ describe("station search", () => {
     const { status, body } = await testApp().get("/stations/5778");
     expect(status).toBe(200);
     expect(body).toEqual({
-      source: "operator",
-      validFrom: "2026-09-07",
-      validUntil: "2026-12-31",
+      realtime: false,
+      source: "timetable",
+      feed: { source: "operator", validFrom: "2026-09-07", validUntil: "2026-12-31" },
       station: { id: "5778", name: "São Bento", latitude: 41.1455, longitude: -8.6105, zone: "PRT1", lines: ["D"], directions: [] },
     });
     const aliados = (await testApp().get("/stations/5766")).body.station;
@@ -51,9 +51,9 @@ describe("station search", () => {
     for (const id of ["Trindade", "57260"]) {
       expect(await testApp().get(`/stations/${id}`)).toMatchObject({ status: 404, body: { error: { code: "STATION_NOT_FOUND" } } });
     }
-    expect((await testApp().get("/stations")).body.error.code).toBe("MISSING_QUERY");
+    expect((await testApp().get("/stations")).body.error.code).toBe("INVALID_REQUEST");
     for (const bad of ["radius=1", "radius=9000", "limit=0"]) {
-      expect((await testApp().get(`/stations?query=a&${bad}`)).body.error.code).toBe("VALIDATION_ERROR");
+      expect((await testApp().get(`/stations?query=a&${bad}`)).body.error.code).toBe(bad.startsWith("limit") ? "INVALID_LIMIT" : "INVALID_REQUEST");
     }
   });
 
@@ -82,7 +82,7 @@ describe("near", () => {
 
   it("refuses impossible coordinates without geocoding them", async () => {
     const { get, web } = testApp();
-    expect(await get("/stations?near=141.1,-8.6")).toMatchObject({ status: 400, body: { error: { code: "INVALID_NEAR" } } });
+    expect(await get("/stations?near=141.1,-8.6")).toMatchObject({ status: 400, body: { error: { code: "INVALID_REQUEST" } } });
     expect(web.requests).toEqual([]);
   });
 

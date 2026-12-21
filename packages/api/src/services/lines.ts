@@ -1,7 +1,6 @@
-import { notFound } from "../lib/errors.js";
 import { lisbonNow } from "../lib/time.js";
 import type { FeedStore, IsoDate, Line, LoadedFeed, Pattern, Timetable } from "./feed/index.js";
-import { feedRef } from "./stations.js";
+import { feedRef, requireLine, TIMETABLE_ONLY } from "./schedule.js";
 
 export interface LineView {
   /** Short name, e.g. "Bx". */
@@ -60,6 +59,12 @@ function lineView(t: Timetable, line: Line, date: IsoDate): LineView {
   };
 }
 
+/** A line without its station lists. */
+const summary = ({ textColor: _, directions, ...line }: LineView) => ({
+  ...line,
+  directions: directions.map(({ direction, headsigns }) => ({ direction, headsigns })),
+});
+
 export class LineService {
   constructor(
     private readonly feeds: FeedStore,
@@ -75,16 +80,16 @@ export class LineService {
     return { ...(await this.feeds.current()), date: lisbonNow(this.now()).date };
   }
 
-  async list(date?: IsoDate) {
+  async list(date?: IsoDate, { compact = false } = {}) {
     const d = await this.load(date);
-    return { ...feedRef(d.feed), date: d.date, lines: d.timetable.lines.map((l) => lineView(d.timetable, l, d.date)) };
+    const lines = d.timetable.lines.map((l) => lineView(d.timetable, l, d.date));
+    return { ...TIMETABLE_ONLY, feed: feedRef(d.feed), date: d.date, lines: compact ? lines.map(summary) : lines };
   }
 
   /** By short name or route id ("Bx" or "Bexp"), any case. */
   async get(id: string, date?: IsoDate) {
     const d = await this.load(date);
-    const line = d.timetable.line(id);
-    if (!line) throw notFound("LINE_NOT_FOUND", "No such line.", { line: id, lines: d.timetable.lines.map((l) => l.id) });
-    return { ...feedRef(d.feed), date: d.date, line: lineView(d.timetable, line, d.date) };
+    const line = requireLine(id, d.timetable);
+    return { ...TIMETABLE_ONLY, feed: feedRef(d.feed), date: d.date, line: lineView(d.timetable, line, d.date) };
   }
 }

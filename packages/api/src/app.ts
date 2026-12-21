@@ -4,6 +4,7 @@ import { AppError, UpstreamError } from "./lib/errors.js";
 import { logRequestError } from "./lib/log.js";
 import type { RouteDeps } from "./routes/types.js";
 import { feedOptionsFromEnv, FeedStore } from "./services/feed/index.js";
+import { PlaceService } from "./services/places.js";
 
 // Route modules, one import each (see routes/types.ts). Keep each under its own heading to avoid merge conflicts.
 // Stations, lines, fares, status:
@@ -69,7 +70,8 @@ export function createApp(deps: AppDeps = {}) {
   }
 
   const now = deps.now ?? Date.now;
-  const routeDeps: RouteDeps = { feeds: deps.feeds ?? new FeedStore({ ...feedOptionsFromEnv(), now }), now };
+  const feeds = deps.feeds ?? new FeedStore({ ...feedOptionsFromEnv(), now });
+  const routeDeps: RouteDeps = { feeds, now, places: new PlaceService(feeds, { now }) };
 
   // Domain routes, one `app.route("/", xRoutes(routeDeps))` each, under its heading (see docs/plan.md).
   // Stations, lines, fares, status:

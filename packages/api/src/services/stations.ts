@@ -1,16 +1,14 @@
 import { badRequest, notFound } from "../lib/errors.js";
 import { haversineMeters } from "../lib/geo.js";
 import { cmp, normalize, scoreText } from "../lib/text.js";
-import type { FeedMeta, FeedStore, Station, Timetable } from "./feed/index.js";
+import type { FeedStore, Station, Timetable } from "./feed/index.js";
 import { looksLikeCoordinates, nameParts, parseLatLon, type PlaceResolver, type ResolvedPlace } from "./places.js";
+import { feedRef, requireStation, TIMETABLE_ONLY } from "./schedule.js";
 
 export { nameParts };
 
 export const DEFAULT_RADIUS_M = 1000;
 export const DEFAULT_LIMIT = 10;
-
-/** What an answer resting on a timetable says about it. */
-export const feedRef = (f: FeedMeta) => ({ source: f.source, validFrom: f.validFrom, validUntil: f.validUntil });
 
 export interface StationView {
   id: string;
@@ -73,8 +71,8 @@ export class StationService {
   async search(p: StationSearch) {
     const query = p.query?.trim() || undefined;
     const near = p.near?.trim() || undefined;
-    if (!query && !near) throw badRequest("MISSING_QUERY", 'Pass a query (station name or id), near ("lat,lon" or a place), or both.');
-    if (near && looksLikeCoordinates(near) && !parseLatLon(near)) throw badRequest("INVALID_NEAR", "Those coordinates are out of range.");
+    if (!query && !near) throw badRequest("INVALID_REQUEST", 'Pass a query (station name or id), near ("lat,lon" or a place), or both.');
+    if (near && looksLikeCoordinates(near) && !parseLatLon(near)) throw badRequest("INVALID_REQUEST", "Those coordinates are out of range.");
     const { timetable: t, feed } = await this.feeds.current();
 
     let place: ResolvedPlace | undefined;
@@ -101,7 +99,8 @@ export class StationService {
       .sort((a, b) => Number(b.s.id === place?.stationId) - Number(a.s.id === place?.stationId) || (a.distanceM ?? 0) - (b.distanceM ?? 0) || b.score - a.score);
 
     return {
-      ...feedRef(feed),
+      ...TIMETABLE_ONLY,
+      feed: feedRef(feed),
       ...(place ? { place } : {}),
       ...(otherPlaces ? { otherPlaces } : {}),
       stations: hits.slice(0, limit).map(({ s, distanceM }) => ({ ...stationView(t, s), ...(distanceM === undefined ? {} : { distanceM }) })),
@@ -111,13 +110,6 @@ export class StationService {
 
   async get(id: string) {
     const { timetable: t, feed } = await this.feeds.current();
-    return { ...feedRef(feed), station: stationView(t, requireStation(t, id)) };
+    return { ...TIMETABLE_ONLY, feed: feedRef(feed), station: stationView(t, requireStation(id, t)) };
   }
-}
-
-/** By exact id only: names are searched in `StationService.search`. */
-export function requireStation(t: Timetable, id: string): Station {
-  const s = t.station(id);
-  if (!s) throw notFound("STATION_NOT_FOUND", "No station has that id. Search by name with /stations?query=.", { id });
-  return s;
 }

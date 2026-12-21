@@ -1,5 +1,5 @@
 import type { FeedStore } from "./feed/index.js";
-import { feedRef, requireStation } from "./stations.js";
+import { feedRef, requireStation, TIMETABLE_ONLY } from "./schedule.js";
 
 /** The operator's fares page lists the card's price apart from the title prices: see docs/data-sources.md. */
 const PRICE_NOTE = "Price of one Andante title in the operator's timetable feed; the Andante card itself is not included.";
@@ -11,13 +11,14 @@ export class FareService {
 
   async between(fromId: string, toId: string) {
     const { timetable: t, feed } = await this.feeds.current();
-    const from = requireStation(t, fromId);
-    const to = requireStation(t, toId);
+    const from = requireStation(fromId, t);
+    const to = requireStation(toId, t);
     const fares = from.zone && to.zone ? t.fares(from.zone, to.zone) : [];
     const ambiguous = fares.length > 1;
     const end = (s: typeof from) => ({ id: s.id, name: s.name, zone: s.zone });
     return {
-      ...feedRef(feed),
+      ...TIMETABLE_ONLY,
+      feed: feedRef(feed),
       from: end(from),
       to: end(to),
       fares: fares.map((f) => ({ id: f.id, price: f.price, currency: f.currency })),

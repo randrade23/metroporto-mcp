@@ -1,5 +1,7 @@
 /** Minimal HTTP client for the metroporto-mcp API. The MCP server holds no Metro do Porto logic of its own. */
 
+type Query = Record<string, string | number | boolean | string[] | undefined>;
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -18,7 +20,7 @@ export class ApiClient {
     private readonly token?: string,
   ) {}
 
-  get<T>(path: string, query?: Record<string, string | number | boolean | undefined>): Promise<T> {
+  get<T>(path: string, query?: Query): Promise<T> {
     return this.request<T>(withQuery(path, query));
   }
 
@@ -39,10 +41,11 @@ export class ApiClient {
   }
 }
 
-function withQuery(path: string, query?: Record<string, string | number | boolean | undefined>): string {
+function withQuery(path: string, query?: Query): string {
   if (!query) return path;
   const qs = new URLSearchParams();
-  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "") qs.set(k, String(v));
+  // An array repeats the parameter.
+  for (const [k, v] of Object.entries(query)) for (const one of Array.isArray(v) ? v : [v]) if (one !== undefined && one !== "") qs.append(k, String(one));
   const s = qs.toString();
   return s ? `${path}?${s}` : path;
 }

@@ -3,11 +3,18 @@ import type { z } from "zod";
 import { badRequest } from "./errors.js";
 import { resolveDate } from "./time.js";
 
-/** Hook for `zValidator`, so invalid input gets our error shape: `zValidator("query", schema, validationHook)`. */
+const CODES: Record<string, string> = { after: "INVALID_TIME", date: "INVALID_DATE", limit: "INVALID_LIMIT", direction: "INVALID_DIRECTION" };
+
+/**
+ * The hook for every `zValidator`, so invalid input gets our error shape: `zValidator("query", schema, validationHook)`.
+ * The code names the first bad parameter (INVALID_TIME, INVALID_DATE, INVALID_LIMIT, INVALID_DIRECTION), else INVALID_REQUEST.
+ */
 export const validationHook = (result: { success: boolean; error?: unknown }, c: Context) => {
   if (!result.success) {
     const issues = (result.error as z.ZodError).issues.map((i) => ({ path: i.path.join("."), message: i.message }));
-    return c.json({ error: { code: "VALIDATION_ERROR", message: "Invalid request.", details: { issues } } }, 400);
+    const { path = "", message = "Invalid request." } = issues[0] ?? {};
+    const code = CODES[path] ?? "INVALID_REQUEST";
+    return c.json({ error: { code, message: message.includes(path) ? message : `${path}: ${message}`, details: { issues } } }, 400);
   }
 };
 

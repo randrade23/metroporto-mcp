@@ -5,7 +5,6 @@ import { z } from "zod";
 import { dateParam, validationHook } from "../lib/validate.js";
 import { FareService } from "../services/fares.js";
 import { LineService } from "../services/lines.js";
-import { PlaceService } from "../services/places.js";
 import { StationService } from "../services/stations.js";
 import { StatusService } from "../services/status.js";
 import type { RouteDeps } from "./types.js";
@@ -18,10 +17,12 @@ const stationsQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional(),
 });
 const dateQuery = z.object({ date: z.string().optional() });
+// "1": lines with their ends and headsigns only, without the station lists.
+const linesQuery = dateQuery.extend({ compact: z.enum(["0", "1"]).optional() });
 const faresQuery = z.object({ from: text.min(1), to: text.min(1) });
 
-export function networkRoutes({ feeds, now }: RouteDeps): Hono {
-  const stations = new StationService(feeds, new PlaceService(feeds, { now }));
+export function networkRoutes({ feeds, now, places }: RouteDeps): Hono {
+  const stations = new StationService(feeds, places);
   const lines = new LineService(feeds, now);
   const fares = new FareService(feeds);
   const status = new StatusService(feeds, { now });
@@ -34,7 +35,10 @@ export function networkRoutes({ feeds, now }: RouteDeps): Hono {
     return c.json(await stations.search({ query: q.query, near: q.near, radiusM: q.radius, limit: q.limit }));
   });
   routes.get("/stations/:id", async (c) => c.json(await stations.get(c.req.param("id"))));
-  routes.get("/lines", zValidator("query", dateQuery, validationHook), async (c) => c.json(await lines.list(date(c.req.valid("query").date))));
+  routes.get("/lines", zValidator("query", linesQuery, validationHook), async (c) => {
+    const q = c.req.valid("query");
+    return c.json(await lines.list(date(q.date), { compact: q.compact === "1" }));
+  });
   routes.get("/lines/:line", zValidator("query", dateQuery, validationHook), async (c) =>
     c.json(await lines.get(c.req.param("line"), date(c.req.valid("query").date))),
   );

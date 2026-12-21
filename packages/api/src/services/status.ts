@@ -11,7 +11,8 @@ import { epochToLisbonIso } from "../lib/time.js";
 import { safeGet } from "./feed/http.js";
 import type { FeedStore, Timetable } from "./feed/index.js";
 import { lineName } from "./lines.js";
-import { feedRef, nameParts } from "./stations.js";
+import { feedRef } from "./schedule.js";
+import { nameParts } from "./stations.js";
 
 export const STATUS_PAGE_URL = "https://www.metrodoporto.pt/";
 const WIDGET_HEADING = "estado das linhas";
@@ -227,7 +228,10 @@ export class StatusService {
       return { line: l.id, name: lineName(t, t.patterns.filter((p) => p.lineId === l.id)), status, text: text || null };
     });
     return {
-      ...feedRef(feed),
+      realtime: false,
+      source: "operator status page",
+      // The timetable the line ids and names come from.
+      feed: feedRef(feed),
       checkedAt: epochToLisbonIso(reading.at),
       sourceUrl: this.url,
       note: NOTE,

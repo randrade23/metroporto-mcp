@@ -24,7 +24,7 @@ describe("status", () => {
     const body = await status(statusPage());
     expect(states(body)).toEqual({ A: "ok", B: "ok", Bx: "unknown", D: "ok", G: "unknown" });
     expect(body.lines[0]).toEqual({ line: "A", name: "Trindade – Senhor de Matosinhos", status: "ok", text: "Ok" });
-    expect(body).toMatchObject({ unmatched: [], checkedAt: "2026-12-21T12:00:00+00:00", sourceUrl: STATUS_PAGE, source: "operator" });
+    expect(body).toMatchObject({ unmatched: [], checkedAt: "2026-12-21T12:00:00+00:00", sourceUrl: STATUS_PAGE, realtime: false, source: "operator status page", feed: { source: "operator" } });
     expect(body.note).toMatch(/by hand/);
     expect(body.reason).toBeUndefined();
   });

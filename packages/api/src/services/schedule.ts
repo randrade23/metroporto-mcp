@@ -10,9 +10,10 @@ import { cmp } from "../lib/text.js";
 import { addDays, epochToLisbonIso, epochToLisbonTime, serviceTimeToEpoch } from "../lib/time.js";
 import { type FeedForDate, type FeedMeta, type FeedStore, formatServiceTime, type Line, type Station, type Timetable, type Trip } from "./feed/index.js";
 
-/** On every answer: these are timetable times, never observations. */
+/** On every answer resting on a timetable: nothing in it was observed. */
 export const TIMETABLE_ONLY = { realtime: false, source: "timetable" } as const;
 
+/** Which timetable an answer rests on. */
 export const feedRef = ({ source, validFrom, validUntil }: FeedMeta) => ({ source, validFrom, validUntil });
 
 export const stationRef = (t: Timetable, id: string) => ({ id, name: t.station(id)?.name ?? id });
@@ -30,7 +31,7 @@ export function requireStation(id: string, ...timetables: (Timetable | undefined
     const s = t?.station(id);
     if (s) return s;
   }
-  throw notFound("STATION_NOT_FOUND", "No station has this id. Ids are exact.", { stationId: id });
+  throw notFound("STATION_NOT_FOUND", "No station has this id. Ids are exact: search names with /stations?query= (find_stations).", { stationId: id });
 }
 
 export function requireLine(input: string, ...timetables: (Timetable | undefined)[]): Line {
@@ -132,5 +133,21 @@ export async function lineSchedule(feeds: FeedStore, lineInput: string, date: st
     runs: true,
     ...(directions.length ? {} : { reason: "No trips of the requested direction depart from this station (they end here or do not call)." }),
     directions,
+  };
+}
+
+type Schedule = Awaited<ReturnType<typeof lineSchedule>>;
+
+/**
+ * The same timetable with the times of each pattern as a list of "HH:mm" (those after midnight come last) and without
+ * trip ids: a fifth of the size of one object per departure.
+ */
+export function compactSchedule({ directions, ...head }: Schedule) {
+  return {
+    ...head,
+    directions: directions.map(({ departures, patterns, ...d }) => ({
+      ...d,
+      patterns: patterns.map(({ key, ...p }) => ({ ...p, times: departures.filter((x) => patterns.length === 1 || x.pattern === key).map((x) => x.time) })),
+    })),
   };
 }

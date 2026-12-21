@@ -12,7 +12,7 @@ const get = (path: string) => testApp().get(path);
 describe("lines", () => {
   it("lists every line, a new one included, with names from where its trips run", async () => {
     const { body } = await get("/lines");
-    expect(body).toMatchObject({ source: "operator", validUntil: "2026-12-31", date: "2026-12-21" });
+    expect(body).toMatchObject({ realtime: false, source: "timetable", feed: { source: "operator", validUntil: "2026-12-31" }, date: "2026-12-21" });
     expect(body.lines.map((l: any) => [l.id, l.name, l.color, l.runsOnDate, l.tripsOnDate])).toEqual([
       ["A", "Trindade – Senhor de Matosinhos", "#199FDA", true, 2],
       ["B", "Trindade – Póvoa de Varzim", "#C63920", true, 2],
@@ -45,6 +45,19 @@ describe("lines", () => {
     ]);
   });
 
+  it("compact=1 lists ends and headsigns without stations", async () => {
+    const { body } = await get("/lines?compact=1");
+    expect(body.lines.find((l: any) => l.id === "D")).toEqual({
+      id: "D",
+      name: "Hospital São João – São Bento / Aliados",
+      color: "#EBBC14",
+      runsOnDate: true,
+      tripsOnDate: 3,
+      directions: [{ direction: 0, headsigns: ["São Bento", "Aliados"] }],
+    });
+    expect((await get("/lines?compact=2")).body.error.code).toBe("INVALID_REQUEST");
+  });
+
   it("counts for the date asked, and takes Bx or Bexp", async () => {
     expect((await get("/lines/G?date=2026-12-26")).body).toMatchObject({ date: "2026-12-26", line: { id: "G", runsOnDate: true, tripsOnDate: 1 } });
     for (const id of ["Bx", "Bexp", "bexp"]) expect((await get(`/lines/${id}`)).body.line.id).toBe("Bx");
@@ -63,12 +76,22 @@ describe("lines", () => {
   });
 });
 
+describe("after the timetable expires", () => {
+  const later = () => testApp({}, undefined, () => Date.parse("2027-01-05T12:00:00Z"));
+
+  it("still answers stations, lines and fares", async () => {
+    for (const path of ["/stations?query=trindade", "/stations/5726", "/lines", "/lines?compact=1", "/fares?from=5726&to=5766"]) {
+      expect(await later().get(path), path).toMatchObject({ status: 200, body: { feed: { validUntil: "2026-12-31" } } });
+    }
+  });
+});
+
 describe("fares", () => {
   it("gives the feed's fare and both zones", async () => {
     expect((await get("/fares?from=5726&to=5766")).body).toEqual({
-      source: "operator",
-      validFrom: "2026-09-07",
-      validUntil: "2026-12-31",
+      realtime: false,
+      source: "timetable",
+      feed: { source: "operator", validFrom: "2026-09-07", validUntil: "2026-12-31" },
       from: { id: "5726", name: "Trindade", zone: "PRT1" },
       to: { id: "5766", name: "Aliados", zone: "PRT1" },
       fares: [{ id: "Z2", price: 1.4, currency: "EUR" }],
@@ -96,6 +119,6 @@ describe("fares", () => {
   it("says when the feed has no fare, and rejects unknown stations", async () => {
     expect((await get("/fares?from=5723&to=5746")).body).toMatchObject({ fares: [], ambiguous: false, note: expect.stringContaining("no fare") });
     expect(await get("/fares?from=5726&to=Aliados")).toMatchObject({ status: 404, body: { error: { code: "STATION_NOT_FOUND" } } });
-    expect((await get("/fares?from=5726")).body.error.code).toBe("VALIDATION_ERROR");
+    expect((await get("/fares?from=5726")).body.error.code).toBe("INVALID_REQUEST");
   });
 });

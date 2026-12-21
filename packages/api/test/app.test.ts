@@ -47,7 +47,7 @@ describe("error shape", () => {
   it("maps errors to {error:{code,message,details}}", async () => {
     expect(await get("/missing")).toEqual({ status: 404, body: { error: { code: "STATION_NOT_FOUND", message: "No such station.", details: { id: "x" } } } });
     expect(await get("/upstream")).toMatchObject({ status: 502, body: { error: { code: "UPSTREAM_ERROR", details: { upstreamStatus: 500 } } } });
-    expect(await get("/q?n=a")).toMatchObject({ status: 400, body: { error: { code: "VALIDATION_ERROR" } } });
+    expect(await get("/q?n=a")).toMatchObject({ status: 400, body: { error: { code: "INVALID_REQUEST" } } });
     expect(await get("/date?date=2026-02-30")).toMatchObject({ status: 400, body: { error: { code: "INVALID_DATE" } } });
     expect(await get("/date?date=tomorrow")).toEqual({ status: 200, body: { date: "2026-12-08" } });
   });

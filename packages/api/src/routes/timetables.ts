@@ -1,23 +1,13 @@
 /** Departures, line schedules and trips, all by the timetable. */
 import { zValidator } from "@hono/zod-validator";
-import { type Context, Hono } from "hono";
+import { Hono } from "hono";
 import { z } from "zod";
 import { isTime } from "../lib/time.js";
-import { dateParam } from "../lib/validate.js";
+import { dateParam, validationHook } from "../lib/validate.js";
 import { departureBoard } from "../services/departures.js";
-import { lineSchedule } from "../services/schedule.js";
+import { compactSchedule, lineSchedule } from "../services/schedule.js";
 import { tripDetail } from "../services/trips.js";
 import type { RouteDeps } from "./types.js";
-
-const CODES: Record<string, string> = { after: "INVALID_TIME", direction: "INVALID_DIRECTION", limit: "INVALID_LIMIT" };
-
-/** Like lib/validate's hook, but the code names the bad parameter. */
-const hook = (result: { success: boolean; error?: unknown }, c: Context) => {
-  if (!result.success) {
-    const issues = (result.error as z.ZodError).issues.map((i) => ({ path: i.path.join("."), message: i.message }));
-    return c.json({ error: { code: CODES[issues[0]?.path ?? ""] ?? "INVALID_REQUEST", message: issues[0]?.message ?? "Invalid request.", details: { issues } } }, 400);
-  }
-};
 
 const date = z.string().optional();
 const direction = z
@@ -34,7 +24,7 @@ const limit = z
 export function timetableRoutes({ feeds, now }: RouteDeps) {
   const routes = new Hono();
 
-  routes.get("/stations/:id/departures", zValidator("query", z.object({ date, after, line: z.string().optional(), direction, limit }), hook), async (c) => {
+  routes.get("/stations/:id/departures", zValidator("query", z.object({ date, after, line: z.string().optional(), direction, limit }), validationHook), async (c) => {
     const q = c.req.valid("query");
     const t = now();
     return c.json(
@@ -42,12 +32,13 @@ export function timetableRoutes({ feeds, now }: RouteDeps) {
     );
   });
 
-  routes.get("/lines/:line/schedule", zValidator("query", z.object({ date, direction, station: z.string().optional() }), hook), async (c) => {
+  routes.get("/lines/:line/schedule", zValidator("query", z.object({ date, direction, station: z.string().optional(), compact: z.enum(["0", "1"]).optional() }), validationHook), async (c) => {
     const q = c.req.valid("query");
-    return c.json(await lineSchedule(feeds, c.req.param("line"), dateParam(q.date, now()), { direction: q.direction, station: q.station }));
+    const schedule = await lineSchedule(feeds, c.req.param("line"), dateParam(q.date, now()), { direction: q.direction, station: q.station });
+    return c.json(q.compact === "1" ? compactSchedule(schedule) : schedule);
   });
 
-  routes.get("/trips/:tripId", zValidator("query", z.object({ date }), hook), async (c) => {
+  routes.get("/trips/:tripId", zValidator("query", z.object({ date }), validationHook), async (c) => {
     const q = c.req.valid("query");
     const t = now();
     return c.json(await tripDetail(feeds, c.req.param("tripId"), dateParam(q.date, t), { now: t, dateGiven: !!q.date }));

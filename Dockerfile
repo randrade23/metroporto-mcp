@@ -28,8 +28,8 @@ WORKDIR /app
 COPY --from=build --chown=nonroot:nonroot /out/api/package.json ./
 COPY --from=build --chown=nonroot:nonroot /out/api/node_modules ./node_modules
 COPY --from=build --chown=nonroot:nonroot /out/api/dist ./dist
-# The dataset is tiny (about 64k stop_times: some 4.4 MB of heap per loaded feed), so a 256 MiB container is plenty; the
-# heap is kept well below that to leave room for buffers and the runtime.
+# The dataset is tiny (about 64k stop_times: some 4.4 MB of heap per loaded feed), so a 256 MiB container is plenty (see
+# "Memory" in the README); the heap is kept well below that to leave room for buffers and the runtime.
 # Override with NODE_OPTIONS for a different limit.
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8789 NODE_OPTIONS=--max-old-space-size=160
 EXPOSE 8789
@@ -44,6 +44,7 @@ WORKDIR /app
 COPY --from=build --chown=nonroot:nonroot /out/mcp/package.json ./
 COPY --from=build --chown=nonroot:nonroot /out/mcp/node_modules ./node_modules
 COPY --from=build --chown=nonroot:nonroot /out/mcp/dist ./dist
-ENV NODE_ENV=production MCP_TRANSPORT=http MCP_HTTP_HOST=0.0.0.0 MCP_HTTP_PORT=8796 MCP_READONLY=1
+# For a 128 to 192 MiB container.
+ENV NODE_ENV=production MCP_TRANSPORT=http MCP_HTTP_HOST=0.0.0.0 MCP_HTTP_PORT=8796 MCP_READONLY=1 NODE_OPTIONS=--max-old-space-size=80
 EXPOSE 8796
 CMD ["dist/index.js"]

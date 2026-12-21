@@ -22,6 +22,7 @@ services:
       target: server
     image: metroporto-mcp-server
     restart: unless-stopped
+    mem_limit: 128m
     environment:
       METRO_API_URL: http://api:8789
       # MCP_HTTP_TOKEN: change-me   # optional: require "Authorization: Bearer ..." on /mcp

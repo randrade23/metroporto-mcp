@@ -20,16 +20,17 @@ agent ──MCP/stdio or HTTP──▶ packages/mcp ──HTTP──▶ packages
 
 ## Operations (MCP tools)
 
-All tools are read-only. None is implemented yet.
+All tools are read-only and each makes one API call (parameters: see the README).
 
 | Tool | What it answers |
 |---|---|
 | `find_stations` | Which station is this, and which are near a place. The only tool that searches names; returns ids. Places are geocoded with the TML hub's `/motis/geocode`. |
-| `get_lines` | The lines, their ends and their ordered stations. |
+| `get_lines` | The lines and their ends; with a line, its ordered stations. |
 | `get_departures` | Next departures from a station, always labelled timetable, never live. |
 | `get_line_schedule` | A line's timetable for a day. |
 | `get_trip` | One trip, station by station. |
 | `plan_trip` | A to B on the Metro, with changes. |
+| `plan_trips` | The same from one origin to 1 to 12 destinations. |
 | `get_fare` | The Andante zone fare between two stations. Where the feed lists two fares for a zone pair, both are reported. |
 | `get_line_status` | The operator's status text per line, or `"unknown"` if it cannot be read. |
 
@@ -39,7 +40,8 @@ All tools are read-only. None is implemented yet.
 - A feed's validity is the range of its calendar (with added dates), narrowed by `feed_info.txt` when present.
 - A request a loaded feed can answer never waits for a source: due refreshes run in the background.
 - A date no feed covers returns the error `TIMETABLE_NOT_PUBLISHED`, never an empty list.
-- Tools take exact ids. Names are searched only in `find_stations`.
+- Tools take exact ids. Names are searched only in `find_stations`; the planner and `near` also resolve an exact station name (below).
+- Answers stay small enough for a model to read: `/lines?compact=1` leaves out station lists and `/lines/:line/schedule?compact=1` lists bare times.
 - Sorting is total and deterministic, so the same data gives the same output.
 - Lines and stations are never hard-coded (new lines are coming).
 - The feed link is discovered from the operator's page, never hard-coded.
@@ -78,10 +80,10 @@ A daily workflow (`.github/workflows/feed-check.yml`, `pnpm feed-check`) fails i
 ## Phases
 
 - [x] **0. Research and scaffold.** Data sources identified. Private GitHub repo, API and MCP skeletons, Docker images, CI.
-- [x] **1. Feed.** Link discovery, download and CKAN fallback, GTFS parsing, per-date feed choice, daily feed check (`packages/api/src/services/feed/`). Measured with the real feed: about 4.4 MB of heap per loaded feed; the image, limited to 256 MiB, idles at about 52 MiB with one loaded.
-- [ ] **2. Stations, lines and timetables.** `find_stations`, `get_lines`, `get_departures`, `get_line_schedule`, `get_trip`.
-- [ ] **3. Planning, fares and status.** `plan_trip`, `get_fare`, `get_line_status`.
-- [ ] **4. Release.** Fill in the expected tool list, smoke test, measure the API's memory (the image sets `--max-old-space-size=160` for a 256 MiB container, not yet measured), plug into transportai.pt.
+- [x] **1. Feed.** Link discovery, download and CKAN fallback, GTFS parsing, per-date feed choice, daily feed check (`packages/api/src/services/feed/`). Measured with the real feed: about 4.4 MB of heap per loaded feed.
+- [x] **2. Stations, lines and timetables.** `find_stations`, `get_lines`, `get_departures`, `get_line_schedule`, `get_trip`.
+- [x] **3. Planning, fares and status.** `plan_trip`, `plan_trips`, `get_fare`, `get_line_status`.
+- [ ] **4. Release.** Done: the nine MCP tools, smoke test, end-to-end run on live data, memory measured (README). Left: plug into transportai.pt, ask for permission to use the data, and get a 2027 timetable.
 
 ## Open questions
 
