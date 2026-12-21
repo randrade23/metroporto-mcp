@@ -44,6 +44,12 @@ All tools are read-only. None is implemented yet.
 - Lines and stations are never hard-coded (new lines are coming).
 - The feed link is discovered from the operator's page, never hard-coded.
 
+## Departures, schedules and trips
+
+- A departure board for date D includes D-1's trips still running after midnight, and continues past D's midnight. A line schedule and a trip are one service date.
+- A service time is the Lisbon wall clock (25:10 is 01:10 the next day). On the spring change day a time in the skipped hour comes out an hour later (01:30 -> 02:30+01:00); on the autumn one a time in the repeated hour means the second occurrence.
+- `expectedByTimetable` on a trip is arithmetic on the timetable, never a position.
+
 ## Feed check
 
 A daily workflow (`.github/workflows/feed-check.yml`, `pnpm feed-check`) fails if the operator's link or an extra URL breaks, the feed's schema changes, or fewer than 7 days of timetable remain over all available feeds. A portal failure alone is reported but does not fail it.

@@ -99,6 +99,16 @@ Tags: `sha-<short>`, `latest` (main), and semver on `v*` tags. The packages are 
 | `GET /fares?from=&to=` | The feed's fares between two station ids; `ambiguous: true` when it lists more than one. |
 | `GET /status` | The operator's hand-written status per line: `ok`, `notice` or `unknown`. |
 
+## Departures, schedules and trips (REST)
+
+| Endpoint | Answers |
+|---|---|
+| `GET /stations/:id/departures?date=&after=HH:mm&line=&direction=&limit=` | Next departures (default: today from now, 20 rows, at most 100), and the last one of the day per line, direction and destination. |
+| `GET /lines/:line/schedule?date=&direction=&station=` | One service date's departures per direction, from each trip's first station or from a given one. |
+| `GET /trips/:tripId?date=` | One trip, station by station. Trip ids are only stable within one timetable version. |
+
+Every answer has `realtime: false`, `source: "timetable"` and `feed: {source, validFrom, validUntil}`. Trips that terminate at a station are not departures there (`arrivalsOnly` counts them), so a board can list fewer trains than the operator's printed column for that station.
+
 ## Errors and logging
 
 API errors look like `{error:{code,message,details}}`.

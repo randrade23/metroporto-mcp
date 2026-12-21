@@ -10,6 +10,7 @@ import { feedOptionsFromEnv, FeedStore } from "./services/feed/index.js";
 import { networkRoutes } from "./routes/network.js";
 
 // Departures, schedules, trips:
+import { timetableRoutes } from "./routes/timetables.js";
 
 // Planner:
 
@@ -74,6 +75,7 @@ export function createApp(deps: AppDeps = {}) {
   app.route("/", networkRoutes(routeDeps));
 
   // Departures, schedules, trips:
+  app.route("/", timetableRoutes(routeDeps));
 
   // Planner:
 

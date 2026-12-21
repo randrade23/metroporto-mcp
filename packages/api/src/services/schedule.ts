@@ -1,0 +1,136 @@
+/**
+ * A line's timetable for one service date, plus the helpers shared with departures.ts and trips.ts.
+ *
+ * Service times and daylight saving: a time is the Lisbon wall clock printed in the timetable (25:10 is 01:10 the next
+ * day), turned into an instant by lib/time.ts. So on 2027-03-28, when 01:00-01:59 does not exist, such a time comes out
+ * an hour later (01:30 -> 02:30+01:00); on 2026-10-25, when 01:00-01:59 happens twice, it means the second (+00:00).
+ */
+import { AppError, notFound } from "../lib/errors.js";
+import { cmp } from "../lib/text.js";
+import { addDays, epochToLisbonIso, epochToLisbonTime, serviceTimeToEpoch } from "../lib/time.js";
+import { type FeedForDate, type FeedMeta, type FeedStore, formatServiceTime, type Line, type Station, type Timetable, type Trip } from "./feed/index.js";
+
+/** On every answer: these are timetable times, never observations. */
+export const TIMETABLE_ONLY = { realtime: false, source: "timetable" } as const;
+
+export const feedRef = ({ source, validFrom, validUntil }: FeedMeta) => ({ source, validFrom, validUntil });
+
+export const stationRef = (t: Timetable, id: string) => ({ id, name: t.station(id)?.name ?? id });
+
+export function departureInstant(serviceDate: string, seconds: number) {
+  const at = serviceTimeToEpoch(serviceDate, formatServiceTime(seconds));
+  return { at, scheduledTime: epochToLisbonTime(at), scheduled: epochToLisbonIso(at) };
+}
+
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const dayName = (date: string) => DAY_NAMES[new Date(`${date}T00:00:00Z`).getUTCDay()]!;
+
+export function requireStation(id: string, ...timetables: (Timetable | undefined)[]): Station {
+  for (const t of timetables) {
+    const s = t?.station(id);
+    if (s) return s;
+  }
+  throw notFound("STATION_NOT_FOUND", "No station has this id. Ids are exact.", { stationId: id });
+}
+
+export function requireLine(input: string, ...timetables: (Timetable | undefined)[]): Line {
+  for (const t of timetables) {
+    const l = t?.line(input);
+    if (l) return l;
+  }
+  throw notFound("LINE_NOT_FOUND", "There is no such line.", { line: input, lines: timetables[0]?.lines.map((l) => l.id) ?? [] });
+}
+
+export const lineAtStation = (t: Timetable, lineId: string, stationId: string) => t.patterns.some((p) => p.lineId === lineId && p.stationIds.includes(stationId));
+
+export const lineNotAtStation = (line: Line, station: Station) =>
+  notFound("LINE_NOT_AT_STATION", `Line ${line.id} does not call at ${station.name}.`, { line: line.id, stationId: station.id });
+
+export const isNotPublished = (e: unknown) => e instanceof AppError && e.code === "TIMETABLE_NOT_PUBLISHED";
+
+/** The feed for a date, or null if no published timetable covers it. */
+export async function feedIfPublished(feeds: FeedStore, date: string): Promise<FeedForDate | null> {
+  try {
+    return await feeds.forDate(date);
+  } catch (e) {
+    if (isNotPublished(e)) return null;
+    throw e;
+  }
+}
+
+/** Why a line has no trips on a date the timetable covers. */
+export function notRunningReason(t: Timetable, lineId: string, date: string) {
+  const services = new Set(t.trips.filter((x) => x.lineId === lineId).map((x) => x.serviceId));
+  const days = new Set<string>();
+  for (let d = t.validFrom; d <= t.validUntil && days.size < 7; d = addDays(d, 1)) {
+    if ([...t.servicesOn(d)].some((s) => services.has(s))) days.add(dayName(d));
+  }
+  const runsOnDays = [...DAY_NAMES.slice(1), DAY_NAMES[0]!].filter((d) => days.has(d));
+  const day = dayName(date);
+  const why = !runsOnDays.length
+    ? "it has no trips anywhere in this timetable"
+    : runsOnDays.includes(day)
+      ? `it usually runs on ${day}s, but not on this date (holiday or other calendar exception)`
+      : `in this timetable it runs only on ${runsOnDays.join(", ")}`;
+  return { reason: `Line ${lineId} is not scheduled on ${day} ${date}: ${why}.`, runsOnDays };
+}
+
+export async function lineSchedule(feeds: FeedStore, lineInput: string, date: string, opts: { direction?: 0 | 1; station?: string } = {}) {
+  const { timetable: t, feed } = await feeds.forDate(date);
+  const line = requireLine(lineInput, t);
+  const station = opts.station === undefined ? undefined : requireStation(opts.station, t);
+  if (station && !lineAtStation(t, line.id, station.id)) throw lineNotAtStation(line, station);
+
+  const running = t.tripsOn(date).filter((x) => x.lineId === line.id);
+  const head = { line: { id: line.id, color: line.color }, date, serviceDate: date, ...TIMETABLE_ONLY, feed: feedRef(feed) };
+  if (!running.length) return { ...head, runs: false, ...notRunningReason(t, line.id, date), directions: [] };
+
+  const directions = ([0, 1] as const)
+    .filter((d) => opts.direction === undefined || d === opts.direction)
+    .flatMap((direction) => {
+      const rows: { trip: Trip; at: number; time: string; nextDay: boolean }[] = [];
+      for (const trip of running) {
+        if (trip.direction !== direction) continue;
+        const i = station ? trip.stationIds.indexOf(station.id) : 0;
+        if (i < 0 || i === trip.stationIds.length - 1) continue; // does not depart from there
+        const { at, scheduledTime, scheduled } = departureInstant(date, trip.departures[i]!);
+        rows.push({ trip, at, time: scheduledTime, nextDay: scheduled.slice(0, 10) !== date });
+      }
+      if (!rows.length) return [];
+      rows.sort((a, b) => a.at - b.at || cmp(a.trip.id, b.trip.id));
+
+      // Trips of one direction can start or end elsewhere: name each variant once and tag the rows with it.
+      const used = t.patterns.filter((p) => rows.some((r) => r.trip.patternId === p.id));
+      const keys = new Map(used.map((p, i) => [p.id, String.fromCharCode(97 + i)]));
+      const patterns = used.map((p) => ({
+        key: keys.get(p.id)!,
+        from: stationRef(t, p.stationIds[0]!),
+        to: stationRef(t, p.stationIds.at(-1)!),
+        stations: p.stationIds.length,
+        trips: rows.filter((r) => r.trip.patternId === p.id).length,
+      }));
+      return [
+        {
+          direction,
+          headsign: [...new Set(rows.map((r) => r.trip.headsign))].sort(cmp).join(" / "),
+          // Null: each time is at the start (`from`) of that row's pattern.
+          station: station ? stationRef(t, station.id) : null,
+          patterns,
+          first: rows[0]!.time,
+          last: rows.at(-1)!.time,
+          departures: rows.map((r) => ({
+            time: r.time,
+            ...(r.nextDay ? { nextDay: true } : {}),
+            ...(patterns.length > 1 ? { pattern: keys.get(r.trip.patternId)! } : {}),
+            tripId: r.trip.id,
+          })),
+        },
+      ];
+    });
+  return {
+    ...head,
+    runs: true,
+    ...(directions.length ? {} : { reason: "No trips of the requested direction depart from this station (they end here or do not call)." }),
+    directions,
+  };
+}
