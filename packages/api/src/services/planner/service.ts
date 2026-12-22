@@ -1,7 +1,7 @@
 import { AppError, badRequest, notFound, UpstreamError } from "../../lib/errors.js";
 import { haversineMeters } from "../../lib/geo.js";
 import { addDays, DAY_START, epochToLisbonIso, epochToLisbonTime, lisbonNow, lisbonToEpoch } from "../../lib/time.js";
-import { type FeedMeta, type FeedStore, serviceDays, type Timetable } from "../feed/index.js";
+import { type FeedMeta, type FeedStore, serviceDays, type Station, type Timetable } from "../feed/index.js";
 import { looksLikeCoordinates, parseLatLon, type PlaceResolver, type ResolvedPlace, stationNamed } from "../places.js";
 import { noticeField, type NoticeRef, noticesFor } from "../notices.js";
 import { feedRef, TIMETABLE_ONLY } from "../schedule.js";
@@ -300,22 +300,16 @@ export class PlannerService {
     const { net } = c;
     // A station's name is that station, looked up in the query date's own feed.
     const station = c.current.station(text) ?? (looksLikeCoordinates(text) ? null : stationNamed(text, c.current.stations));
-    if (station) {
-      const i = net.stationIndex.get(station.id)!;
-      const stations: Endpoint = new Map([[i, [0, 0]]]);
-      for (const w of net.footpaths[i]!) stations.set(w.to, [w.seconds, w.metres]);
-      return {
-        ref: { type: "stop", id: station.id, stopId: station.id, name: station.name, latitude: station.lat, longitude: station.lon },
-        stations,
-        others: [],
-      };
-    }
+    if (station) return this.stationEnd(station, c);
     const byPoint = looksLikeCoordinates(text);
     if (byPoint && !parseLatLon(text)) throw badRequest("INVALID_REQUEST", "Those coordinates are out of range.");
     if (/^\d+$/.test(text)) throw notFound("STATION_NOT_FOUND", "No station has this id.", { id: text });
     const located = await this.places.locate(text);
     if (!located) throw notFound("PLACE_NOT_FOUND", 'No such place was found around the metro. Try another name or pass "lat,lon".');
-    const { name, area, latitude, longitude, partialMatch } = located.place;
+    const { name, area, latitude, longitude, partialMatch, stationId } = located.place;
+    // A station with a context only geocoder answers can confirm ("Santo Ovídio, Gaia") is still that station.
+    const confirmed = stationId ? c.current.station(stationId) : undefined;
+    if (confirmed) return this.stationEnd(confirmed, c);
     const ref: PlaceRef = {
       type: "place",
       name,
@@ -326,6 +320,13 @@ export class PlannerService {
       ...(partialMatch ? { partialMatch } : {}),
     };
     return this.placeEnd(ref, located.otherPlaces, c);
+  }
+
+  private stationEnd({ id, name, lat, lon }: Station, { net }: Context): End {
+    const i = net.stationIndex.get(id)!;
+    const stations: Endpoint = new Map([[i, [0, 0]]]);
+    for (const w of net.footpaths[i]!) stations.set(w.to, [w.seconds, w.metres]);
+    return { ref: { type: "stop", id, stopId: id, name, latitude: lat, longitude: lon }, stations, others: [] };
   }
 
   private placeEnd(ref: PlaceRef, others: ResolvedPlace[], { net, o }: Context): End {

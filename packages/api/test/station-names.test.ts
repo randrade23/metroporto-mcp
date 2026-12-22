@@ -54,7 +54,7 @@ describe("stationNamed", () => {
   });
 
   it("leaves partial and near names to the geocoder", () => {
-    for (const text of ["Trind", "Hora", "Norte Shopping", "Vila", "Trindade Porto", "", "e"]) expect(named(text), text).toBeNull();
+    for (const text of ["Trind", "Hora", "Norte Shopping", "Vila", "Trindade Braga", "Trindade, Gaia", "", "e"]) expect(named(text), text).toBeNull();
   });
 });
 

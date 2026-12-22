@@ -1,13 +1,15 @@
 /**
  * Place names to coordinates. A station's own name is answered from the station list (`stationNamed`); everything else
- * goes to the TML hub's geocoder, whose answers are re-ranked (`placeFit`, grown from unir-mcp's).
+ * goes to the TML hub's geocoder, whose answers are re-ranked (`placeFit`, grown from unir-mcp's). A trailing
+ * ", Porto" or ", Gaia" is context: it says where the place is, and is not part of its name.
  *
  * Privacy: the geocoder gets the place text and constants derived from the station list, nothing else, and the text is
- * never logged (errors carry our own messages only). "lat,lon" and station names never leave the process.
+ * never logged (errors carry our own messages only). A station's name, alone or with the region, never leaves the
+ * process, nor does anything written as coordinates or made only of numbers and punctuation.
  */
 import { restoreAccents } from "../lib/accents.js";
-import { UpstreamError } from "../lib/errors.js";
-import { haversineMeters, parseLatLon as parseCoords } from "../lib/geo.js";
+import { badRequest, UpstreamError } from "../lib/errors.js";
+import { haversineMeters } from "../lib/geo.js";
 import { normalize } from "../lib/text.js";
 import type { FeedStore, Station } from "./feed/index.js";
 import { safeGet } from "./feed/http.js";
@@ -17,6 +19,8 @@ export const DEFAULT_GEOCODER_URL = "https://go.tmlmobilidade.pt/hub/api/v1/moti
 const AREA_MARGIN = 0.05;
 const CACHE_MS = 10 * 60 * 1000;
 const CACHE_MAX = 200;
+/** A geocoded answer this close to a station is in the station's municipality and parish. */
+const STATION_AREA_RADIUS_M = 600;
 /** A name from the geocoder borrows accents from data this close to the hit. */
 const ACCENT_RADIUS_M = 300;
 
@@ -36,14 +40,87 @@ export interface PlaceResolver {
   locate(text: string): Promise<{ place: ResolvedPlace; otherPlaces: ResolvedPlace[] } | null>;
 }
 
-/** "lat,lon", or null for anything else (it may be a place name). */
-export function parseLatLon(text: string): { latitude: number; longitude: number } | null {
-  const c = parseCoords(text);
-  return c && { latitude: c.lat, longitude: c.lon };
+const LABEL = String.raw`(?:(lat|lon|lng|long|latitude|longitude)\s*[:=]?\s*)?`;
+const HEMISPHERE = String.raw`([NSEWO])?`;
+const pairPattern = (number: string, separator: string) => {
+  const part = String.raw`${LABEL}${HEMISPHERE}\s*([+-]?${number})(?:\s*[°º])?\s*${HEMISPHERE}`;
+  return new RegExp(`^${part}(${separator})${part}$`, "i");
+};
+/** Decimal points, then decimal commas (three decimals or more, so that the comma cannot be a separator). */
+const PAIRS = [
+  pairPattern(String.raw`\d+(?:\.\d+)?`, String.raw`\s*[,;/]\s*|\s+`),
+  pairPattern(String.raw`\d{1,3},\d{3,}`, String.raw`\s*[;/]\s*|,\s+|\s+`),
+];
+
+/** The two numbers of a text written as coordinates, in range or not; null for any other text. */
+function readPair(text: string): { latitude: number; longitude: number } | null {
+  const trim = (t: string) => t.trim().replace(/[\s,;.]+$/, "");
+  const s = trim(trim(text.replace(/−/g, "-").replace(/\s+/g, " ").trim().replace(/^geo:/i, "")).replace(/^[([](.*)[)\]]$/, "$1"));
+  for (const pattern of PAIRS) {
+    const m = pattern.exec(s);
+    if (!m) continue;
+    const [, label1, before1, n1, after1, separator, , before2, n2, after2] = m;
+    // Two bare integers with only a space between them could be anything.
+    if (!separator!.trim() && !(/[.,]/.test(n1!) && /[.,]/.test(n2!))) return null;
+    const value = (n: string, hemisphere: string | undefined) => {
+      const v = Number(n.replace(",", "."));
+      return hemisphere ? (/[swo]/i.test(hemisphere) ? -Math.abs(v) : Math.abs(v)) : v;
+    };
+    const h1 = before1 ?? after1;
+    const first = value(n1!, h1);
+    // In "N 41.1 W 8.6" the pattern hands the second letter to the first number.
+    const second = value(n2!, before2 ?? after2 ?? (before1 ? after1 : undefined));
+    const lonFirst = /^(lon|lng)/i.test(label1 ?? "") || /^[ewo]$/i.test(h1 ?? "");
+    return lonFirst ? { latitude: second, longitude: first } : { latitude: first, longitude: second };
+  }
+  return null;
 }
 
-/** Two numbers with a comma, valid or not: never a place name. */
-export const looksLikeCoordinates = (text: string) => /^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$/.test(text);
+/** Coordinates ("lat,lon" and the other usual ways of writing them), or null for anything else or out of range. */
+export function parseLatLon(text: string): { latitude: number; longitude: number } | null {
+  const c = readPair(text);
+  return c && Math.abs(c.latitude) <= 90 && Math.abs(c.longitude) <= 180 ? c : null;
+}
+
+/** Written as coordinates, valid or not: never a place name. */
+export const looksLikeCoordinates = (text: string) => readPair(text) !== null;
+
+/**
+ * Text that must not reach the geocoder although it is not a readable pair: only numbers and punctuation, or two
+ * precise numbers inside other words, which are a location.
+ */
+function isNumbers(text: string): boolean {
+  if (/\d[.,]\d{3,}\D{1,12}\d[.,]\d{3,}/.test(text)) return true;
+  let rest = text.replace(/[°º]/g, " ").replace(/\b(lat|lon|lng|long|latitude|longitude|geo)\b/gi, " ");
+  // "41.1 N" or degrees and minutes; a road such as "N 14" keeps its letter.
+  if (/\d\.\d|[°º]/.test(text)) rest = rest.replace(/(?<!\p{L})[NSEWO](?!\p{L})/giu, " ");
+  return /\d/.test(rest) && !/\p{L}/u.test(rest);
+}
+
+/** Context that names the metro's whole region: it helps choose, but restricts nothing. */
+const REGION = new Set(["porto", "portugal", "grande porto", "area metropolitana porto"]);
+/** The metro's municipalities: after a comma they are context even when no answer lies there. */
+const MUNICIPALITIES = new Set(["matosinhos", "vila nova gaia", "gaia", "maia", "gondomar", "vila conde", "povoa varzim"]);
+
+/** A part after a comma as context: normalized, without a postcode. */
+const contextOf = (part: string) => normalize(part.replace(/\b\d{4}-\d{3}\b/g, " "));
+
+const commaParts = (text: string) =>
+  text
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+/**
+ * "X Porto" without a comma, split into name and context, when "Porto" is unlikely to be part of the name: not after
+ * "de", "do" or "da" ("Universidade do Porto"), nor after a short word ("FC Porto").
+ */
+function bareRegion(text: string): { name: string; context: string } | null {
+  const m = /^(.*\S)\s+(porto|portugal)$/i.exec(text);
+  const last = m && normalize(m[1]!.split(/\s+/).at(-1)!);
+  // `normalize` leaves nothing of "de", "da" and "do".
+  return m && last && last.length > 3 ? { name: m[1]!, context: normalize(m[2]!) } : null;
+}
 
 /** A name such as "NorteShopping I Sete Bicas" is two names for one station. */
 export const nameParts = (name: string): string[] => name.split(/\s+[I|]\s+/);
@@ -57,10 +134,20 @@ const GENERIC_SUFFIXES = [" metro station", " metro", " station"];
 
 /**
  * The station a text names exactly, ignoring case, accents and punctuation: its whole name, or else one half of a
- * double name, possibly inside the generic words above. Null if no station, or more than one, has that name: a
- * partial or shared name is never guessed.
+ * double name, possibly inside the generic words above, possibly followed by ", Porto" or the like. Null if no
+ * station, or more than one, has that name: a partial or shared name is never guessed.
  */
 export function stationNamed(text: string, stations: readonly Station[]): Station | null {
+  const named = exactlyNamed(text, stations);
+  if (named) return named;
+  // Every station is in the Porto region, so that context is always right.
+  const parts = commaParts(text);
+  if (parts.length > 1) return parts.slice(1).every((p) => REGION.has(contextOf(p))) ? exactlyNamed(parts[0]!, stations) : null;
+  const bare = bareRegion(text.trim());
+  return bare && exactlyNamed(bare.name, stations);
+}
+
+function exactlyNamed(text: string, stations: readonly Station[]): Station | null {
   const q = normalize(text);
   const candidates = [
     q,
@@ -82,7 +169,8 @@ interface Hit {
   name: string;
   lat: number;
   lon: number;
-  areas: { name: string; default?: boolean }[];
+  /** Country 2, district 6, municipality 7, parish 8. */
+  areas: { name: string; default?: boolean; adminLevel?: number }[];
   /** The geocoder's map-icon name: for a settlement "place_6", "place_capital_8", "suburb", "hamlet" and so on. */
   category?: string;
 }
@@ -112,9 +200,11 @@ export class PlaceService implements PlaceResolver {
   }
 
   /**
-   * "lat,lon" is answered as given, and a station's name with that station (with no other places: asking the geocoder
-   * for them would add its delay and failures to an answer that needs neither). Anything else is geocoded and kept to
-   * the metro's surroundings. Null if nothing there matches. Throws UpstreamError (or a timeout) if the geocoder fails.
+   * Coordinates are answered as given, and a station's name with that station (with no other places: asking the
+   * geocoder for them would add its delay and failures to an answer that needs neither). Anything else is geocoded,
+   * with one call, and kept to the metro's surroundings. Null if nothing there matches, or if the text names a town
+   * outside them. Throws INVALID_REQUEST for numbers that are not coordinates, and UpstreamError (or a timeout) if the
+   * geocoder fails.
    */
   async locate(text: string): Promise<{ place: ResolvedPlace; otherPlaces: ResolvedPlace[] } | null> {
     const query = text.trim();
@@ -122,36 +212,66 @@ export class PlaceService implements PlaceResolver {
       const c = parseLatLon(query);
       return c && { place: { name: query, ...c }, otherPlaces: [] };
     }
-    const q = normalize(query);
-    if (!q) return null;
+    if (isNumbers(query)) {
+      throw badRequest("INVALID_REQUEST", 'Those numbers are not a readable location. Pass "lat,lon" in decimal degrees, for example "41.1496,-8.6109".');
+    }
+    if (!normalize(query)) return null;
 
     const { stations } = (await this.feeds.current()).timetable;
+    const stationAnswer = ({ id, name, lat, lon }: Station) => ({
+      place: { name, latitude: lat, longitude: lon, source: "station" as const, stationId: id },
+      otherPlaces: [],
+    });
     const station = stationNamed(query, stations);
-    if (station) {
-      const { id, name, lat, lon } = station;
-      return { place: { name, latitude: lat, longitude: lon, source: "station", stationId: id }, otherPlaces: [] };
-    }
+    if (station) return stationAnswer(station);
+
     const area = surroundings(stations);
-    const results = await this.geocode(query, area);
+    const parts = commaParts(query);
+    // "X, Porto" asks the geocoder for "X": with the city added it prefers things named after the city. A narrower
+    // context is sent along, so that the answers include places there.
+    const regionOnly = parts.length > 1 && parts.slice(1).every((p) => REGION.has(contextOf(p)));
+    const results = await this.geocode(regionOnly ? parts[0]! : query, area);
     const inArea = results.filter((r) => r.lat >= area.minLat && r.lat <= area.maxLat && r.lon >= area.minLon && r.lon <= area.maxLon);
+    const { name, context } = splitContext(parts, results, inArea);
+    const q = normalize(name);
+
+    // A narrower context than the region can make the name a station's: "Santo Ovídio, Gaia".
+    const near = context.length ? exactlyNamed(name, stations) : null;
+    if (near && results.some((r) => haversineMeters(r.lat, r.lon, near.lat, near.lon) <= STATION_AREA_RADIUS_M && isIn(r, context))) {
+      return stationAnswer(near);
+    }
+
+    const fitOf = (hit: Hit) => placeFit({ name: hit.name, area: defaultArea(hit), category: hit.category }, q);
+    // A town of exactly that name elsewhere, and nothing here of that name: not found beats something merely similar.
+    if (results.some((r) => !inArea.includes(r) && fitOf(r) === 600) && !inArea.some((r) => fitOf(r) >= 300)) return null;
+
+    const narrow = context.filter((c) => !REGION.has(c));
     const ranked = inArea
       .map((hit, i) => {
-        const areaName = hit.areas.find((a) => a.default)?.name;
-        return { hit, i, areaName, fit: placeFit({ name: hit.name, area: areaName, category: hit.category }, q) };
+        const fit = fitOf(hit);
+        const local = narrow.length > 0 && fit >= 200 && isIn(hit, narrow);
+        // Among places of exactly the name, ", Porto" means the city before its neighbours.
+        const home = context.includes("porto") && fit >= 300 && hit.areas.some((a) => a.adminLevel === 7 && a.name === "Porto");
+        // Short of the exact name, "Igreja, Paranhos" is the church called after Paranhos before another one there.
+        const called = local && fit < 300 && placeFit({ name: hit.name }, `${q} ${narrow.join(" ")}`) > 0;
+        const rank = [Number(fit > 0), Number(local), Number(fit >= 300), Number(called), fit, Number(home), Number(isIn(hit, context)), -i];
+        return { hit, fit, rank };
       })
-      .sort((a, b) => b.fit - a.fit || a.i - b.i)
+      .sort((a, b) => compareRanks(b.rank, a.rank))
       .slice(0, 5);
-    const places = ranked.map(
-      ({ hit, areaName }): ResolvedPlace => ({
+    const places = ranked.map(({ hit }): ResolvedPlace => {
+      const areaName = defaultArea(hit);
+      return {
         name: restoreAccents(hit.name, accentSources(hit, results, stations)),
         ...(areaName ? { area: areaName } : {}),
         latitude: hit.lat,
         longitude: hit.lon,
-      }),
-    );
+      };
+    });
     const [first, ...otherPlaces] = places;
     if (!first) return null;
-    return { place: ranked[0]!.fit > 0 ? first : { ...first, partialMatch: true }, otherPlaces };
+    const { hit, fit } = ranked[0]!;
+    return { place: fit > 0 && isIn(hit, context) ? first : { ...first, partialMatch: true }, otherPlaces };
   }
 
   /** One call per distinct text within the TTL; concurrent callers share it, and a failure is not kept. */
@@ -196,6 +316,49 @@ export class PlaceService implements PlaceResolver {
         : [],
     );
   }
+}
+
+const defaultArea = (hit: Hit) => hit.areas.find((a) => a.default)?.name;
+
+/** Whether the hit lies in every part of the context: the part's words are words of one of its areas. */
+function isIn(hit: Hit, context: readonly string[]): boolean {
+  return context.every((part) =>
+    hit.areas.some((a) => {
+      const words = normalize(a.name).split(" ");
+      return part.split(" ").every((w) => words.includes(w));
+    }),
+  );
+}
+
+const compareRanks = (a: number[], b: number[]) => a.map((x, i) => x - b[i]!).find((d) => d !== 0) ?? 0;
+
+/**
+ * What the query names and where it says that is. A part after the last commas is context when it is the region, one of
+ * the metro's municipalities or an area of some answer; otherwise it stays in the name. Without a comma, a final
+ * "Porto" is context only if an answer here has the other words in its name and none is named by the whole query
+ * ("Univ Porto" stays whole).
+ */
+function splitContext(parts: string[], results: Hit[], inArea: Hit[]): { name: string; context: string[] } {
+  if (parts.length > 1) {
+    const context: string[] = [];
+    let end = parts.length;
+    for (; end > 1; end--) {
+      const part = contextOf(parts[end - 1]!);
+      if (part && !REGION.has(part) && !MUNICIPALITIES.has(part) && !results.some((r) => isIn(r, [part]))) break;
+      if (part) context.unshift(part);
+    }
+    return { name: parts.slice(0, end).join(" "), context };
+  }
+  const query = parts[0]!;
+  const bare = bareRegion(query);
+  if (bare) {
+    const words = normalize(query).split(" ");
+    const head = normalize(bare.name).split(" ");
+    const names = inArea.map((r) => normalize(r.name).split(" "));
+    const namedSo = names.some((name) => words.every((w, i) => name[i]?.startsWith(w)));
+    if (!namedSo && names.some((name) => head.every((w) => name.includes(w)))) return { name: bare.name, context: [bare.context] };
+  }
+  return { name: query, context: [] };
 }
 
 interface Area {
