@@ -179,9 +179,9 @@ describe("outages", () => {
     await expect(f.store().forDate("2027-01-04")).rejects.toMatchObject({ code: "TIMETABLE_NOT_PUBLISHED", details: { sourcesUnavailable: ["portal"] } });
   });
 
-  it("is an upstream error when nothing can be loaded", async () => {
+  it("is unavailable when nothing can be loaded", async () => {
     const f = fakeSources();
-    await expect(f.store().forDate("2026-12-21")).rejects.toMatchObject({ name: "UpstreamError" });
+    await expect(f.store().forDate("2026-12-21")).rejects.toMatchObject({ status: 503, code: "TIMETABLE_UNAVAILABLE" });
   });
 
   it("backs off after a failure, doubling up to an hour, and recovers", async () => {
@@ -214,14 +214,14 @@ describe("outages", () => {
     expect(logs.join()).not.toMatch(/http|token/);
   });
 
-  it("answers 502 and 422 through the app", async () => {
+  it("answers 503 and 422 through the app", async () => {
     const app = (f: Fake) => {
       const store = f.store();
       const a = createApp({ feeds: store });
       a.get("/t", async (c) => c.json((await store.forDate(c.req.query("d")!)).feed));
       return a;
     };
-    expect((await app(fakeSources()).request("/t?d=2026-12-21")).status).toBe(502);
+    expect((await app(fakeSources()).request("/t?d=2026-12-21")).status).toBe(503);
     const res = await app(standard(current)).request("/t?d=2030-01-01");
     expect(res.status).toBe(422);
     expect(await res.json()).toMatchObject({ error: { code: "TIMETABLE_NOT_PUBLISHED" } });

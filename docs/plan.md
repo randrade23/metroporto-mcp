@@ -39,7 +39,8 @@ All tools are read-only and each makes one API call (parameters: see the README)
 - Each date is answered from the newest feed that covers it. "Newest" is the later, in order, of: the newest file timestamp inside the zip, the start of validity, the end of validity, the source (operator, then extra URL, then portal), the content hash. A file that a source has replaced loses to that source's current file on any date the current one covers, and is kept only for the dates nothing else covers.
 - A feed's validity is the range of its calendar (with added dates), narrowed by `feed_info.txt` when present.
 - A request a loaded feed can answer never waits for a source: due refreshes run in the background.
-- A date no feed covers returns the error `TIMETABLE_NOT_PUBLISHED`, never an empty list.
+- A date no feed covers returns an error, never an empty list: `TIMETABLE_NOT_PUBLISHED` when the operator was read and no source that could cover the date failed, else `TIMETABLE_UNAVAILABLE` (503), because we do not know. The portal lags the operator, so its failure only matters for dates before the operator's current file starts.
+- With `METRO_DATA_DIR`, the held zips survive restarts (`services/feed/disk.ts`): validated like a download when loaded, ranked by the same rules, never fatal.
 - Tools take exact ids. Names are searched only in `find_stations`; the planner and `near` also resolve an exact station name (below).
 - Answers stay small enough for a model to read: `/lines?compact=1` leaves out station lists and `/lines/:line/schedule?compact=1` lists bare times.
 - Sorting is total and deterministic, so the same data gives the same output.
@@ -58,6 +59,8 @@ All tools are read-only and each makes one API call (parameters: see the README)
 ## Feed check
 
 A daily workflow (`.github/workflows/feed-check.yml`, `pnpm feed-check`) fails if the operator's link or an extra URL breaks, the feed's schema changes, or fewer than 7 days of timetable remain over all available feeds. A portal failure alone is reported but does not fail it.
+
+The same workflow runs a **news check** (`services/news.ts`): the operator announces holiday hours, strikes and closures only as news, which the feed does not include. It lists the items linked from the home page and the first page of the news index (`/pages/862`) and fails, with title and link, on one that matches a service keyword and is unreviewed (neither the `sourceUrl` of a notice in `services/notices-data.ts` nor in `scripts/reviewed-news.json`), and on a page it cannot understand. It changes no answer: read the item, and either add a notice (which marks it reviewed) or, if it needs none, add its id to `scripts/reviewed-news.json`.
 
 ## Journey planner
 
@@ -95,5 +98,5 @@ A daily workflow (`.github/workflows/feed-check.yml`, `pnpm feed-check`) fails i
 
 - The feed expires on 2026-12-31 and has no 2027 service yet.
 - The feed-check workflow fails once fewer than 7 days remain (from 2026-12-26 unless a 2027 feed is published).
-- No exceptions for 24 or 31 December in the feed: announced changes are service notices, added by hand. Nothing watches the operator's news page.
+- No exceptions for 24 or 31 December in the feed: announced changes are service notices, added by hand. The daily check raises an alarm on an unreviewed news item about service; a person still adds the notice.
 - No licence on either source: ask for permission before a public launch.

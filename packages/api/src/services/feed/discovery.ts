@@ -8,6 +8,30 @@ export const CKAN_PACKAGE = "horarios-paragens-e-rotas-metro-porto";
 
 const decodeAttr = (s: string) => s.replace(/&amp;/g, "&").replace(/&#38;/g, "&").trim();
 
+/** Far more than any real page has: beyond these a link is cut short or ignored. */
+const MAX_LINKS = 5000;
+const MAX_ATTRS = 4000;
+const MAX_LABEL = 2000;
+
+/**
+ * Every `<a …>…</a>` as [attributes, content], in time proportional to the page: each search carries on from where
+ * the last one stopped, so tags that are never closed cannot make it rescan.
+ */
+export function* anchors(html: string, maxInner = MAX_LABEL): Generator<[attrs: string, inner: string]> {
+  const open = /<a(?=[\s/>])/gi;
+  const close = /<\/a(?=[\s>])/gi;
+  for (let n = 0; n < MAX_LINKS && open.exec(html); n++) {
+    const from = open.lastIndex;
+    const end = html.indexOf(">", from);
+    if (end < 0) return;
+    close.lastIndex = end + 1;
+    const c = close.exec(html);
+    if (!c) return;
+    yield [html.slice(from, Math.min(end, from + MAX_ATTRS)), html.slice(end + 1, Math.min(c.index, end + 1 + maxInner))];
+    open.lastIndex = close.lastIndex;
+  }
+}
+
 /**
  * Finds the GTFS zip link on the operator's page. A candidate is a link to a ".zip" whose label says GTFS or whose
  * file name looks like one ("gtfs", "google_transit"). If several differ, those matching both win; if that does not
@@ -15,8 +39,8 @@ const decodeAttr = (s: string) => s.replace(/&amp;/g, "&").replace(/&#38;/g, "&"
  */
 export function findGtfsLink(html: string, pageUrl: string, domains: readonly string[]): string {
   const found = new Map<string, { label: boolean; name: boolean }>();
-  for (const [, attrs, inner] of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
-    const href = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs!);
+  for (const [attrs, inner] of anchors(html)) {
+    const href = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
     if (!href) continue;
     let url: URL;
     try {
@@ -25,7 +49,7 @@ export function findGtfsLink(html: string, pageUrl: string, domains: readonly st
       continue;
     }
     if (!url.pathname.toLowerCase().endsWith(".zip") || !isAllowedUrl(url, domains)) continue;
-    const label = /gtfs/i.test(inner!.replace(/<[^>]*>/g, " "));
+    const label = /gtfs/i.test(inner.replace(/<[^<>]*>/g, " "));
     const name = /gtfs|google[_-]?transit/i.test(url.pathname.slice(url.pathname.lastIndexOf("/") + 1));
     if (!label && !name) continue;
     url.hash = "";

@@ -15,7 +15,8 @@ export interface CheckResult {
 /** Loads every source with the API's own code: discovery and parsing must work, with enough days left. */
 export async function checkFeeds(options: FeedStoreOptions = {}): Promise<CheckResult> {
   const now = options.now ?? Date.now;
-  const store = new FeedStore(options);
+  // Never from a disk copy: the check is about the sources themselves.
+  const store = new FeedStore({ ...options, dataDir: undefined });
   const statuses = await store.refresh({ portal: true });
   const today = lisbonNow(now()).date;
   let days = 0;

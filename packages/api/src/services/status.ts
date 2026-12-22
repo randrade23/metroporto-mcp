@@ -24,6 +24,8 @@ const MAX_PAGE_BYTES = 1024 * 1024;
 const MAX_TEXT = 500;
 const MAX_TITLE = 120;
 const MAX_ENTRIES = 40;
+/** Far more headings than the page has; together with the bounded tag lengths below this keeps parsing linear. */
+const MAX_HEADINGS = 500;
 
 const NOTE = "The operator writes this status text by hand, so it may be late or incomplete. It is not live train data.";
 
@@ -81,9 +83,12 @@ function cap(text: string, max: number): string {
 
 /** The `<div>` that holds the widget: the first list after its heading, else the one with the known id. */
 function widgetHtml(page: string): string | null {
-  const list = /<div\b[^<>]*\bclass\s*=\s*["'][^"'<>]*\blinks_list\b[^<>]*>/gi;
+  // Bounded: an unclosed tag full of "links_list" would otherwise be rescanned from every occurrence.
+  const list = /<div\b[^<>]{0,500}?\bclass\s{0,20}=\s{0,20}["'][^"'<>]{0,500}?\blinks_list\b[^<>]{0,500}>/gi;
   let start = -1;
+  let headings = 0;
   for (const h of page.matchAll(/<h[1-6]\b[^<>]*>/gi)) {
+    if (++headings > MAX_HEADINGS) break;
     const after = page.slice(h.index + h[0].length, h.index + h[0].length + 300);
     const heading = plainText(after.split(/<\/h[1-6]/i)[0]!, 80).toLowerCase();
     if (heading !== WIDGET_HEADING) continue;

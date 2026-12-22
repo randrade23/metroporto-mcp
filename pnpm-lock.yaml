@@ -20,9 +20,6 @@ importers:
       '@hono/zod-validator':
         specifier: ^0.9.1
         version: 0.9.1(hono@4.13.23)(zod@4.6.7)
-      fflate:
-        specifier: ^0.8.4
-        version: 0.8.4
       hono:
         specifier: ^4.13.19
         version: 4.13.23
@@ -33,6 +30,9 @@ importers:
       '@types/node':
         specifier: ^22.15.0
         version: 22.20.7
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
       tsx:
         specifier: ^4.23.15
         version: 4.23.15

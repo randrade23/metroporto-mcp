@@ -81,7 +81,13 @@ The feed has no exceptions for 24 or 31 December. The calendar is taken as publi
 
 ### Service notices
 
-The operator announces special service days as news on its site, not in the feed (first case: <https://www.metrodoporto.pt/pages/630?news_id=665>, 21 December 2026, Christmas 2026). They are kept, reviewed by hand, in `packages/api/src/services/notices-data.ts`. To add one:
+The operator announces special service days as news on its site, not in the feed (first case: <https://www.metrodoporto.pt/pages/630?news_id=665>, 21 December 2026, Christmas 2026). They are kept, reviewed by hand, in `packages/api/src/services/notices-data.ts`.
+
+News items are at `/pages/630?news_id=N`, linked from the home page and the news index `/pages/862`. No New Year notice was listed on 2026-12-22.
+
+The daily feed check raises an alarm (title and link) on a news item about service that nobody has reviewed; a person still reads it and adds the notice. A notice's `sourceUrl` marks its item as reviewed. An item that needs no notice goes in `scripts/reviewed-news.json` instead.
+
+To add one:
 
 1. Read the official page. Add an entry with a unique `id`, `sourceUrl`, `publishedAt` and a short Portuguese `text` **in your own words** (do not copy the page).
 2. Add one rule per affected service date. All times are `"HH:mm"` of that service date (`"24:30"` is 00:30 the next day), and "start" means a trip leaving its first station:

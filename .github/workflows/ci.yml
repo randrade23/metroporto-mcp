@@ -17,9 +17,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -37,16 +37,16 @@ jobs:
     env:
       PUSH: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
         if: env.PUSH == 'true'
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       - name: Build images (amd64) for the smoke test
         run: |
@@ -58,14 +58,20 @@ jobs:
       - name: Run both images and smoke test
         run: |
           docker network create metroporto
-          docker run -d --name api --network metroporto -e METRO_FEED_WARMUP=0 metroporto-mcp-api:ci
-          docker run -d --name server --network metroporto -e METRO_API_URL=http://api:8789 -p 8796:8796 metroporto-mcp-server:ci
+          # Locked down as in docker-compose.yml.
+          lock="--read-only --cap-drop ALL --security-opt no-new-privileges"
+          docker run -d --name api --network metroporto $lock -v feeds:/data -e METRO_DATA_DIR=/data \
+            -e METRO_FEED_WARMUP=0 metroporto-mcp-api:ci
+          docker run -d --name server --network metroporto $lock -e METRO_API_URL=http://api:8789 -p 127.0.0.1:8796:8796 \
+            metroporto-mcp-server:ci
           for i in $(seq 1 30); do
             curl -fsS http://localhost:8796/healthz && break
             sleep 2
           done
           docker exec api /nodejs/bin/node -e "fetch('http://127.0.0.1:8789/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
           curl -fsS http://localhost:8796/healthz
+          # A fresh named volume must be writable by the image's nonroot user, or the feeds are not kept.
+          docker exec api /nodejs/bin/node -e "const f=require('fs');f.writeFileSync('/data/probe','x');f.rmSync('/data/probe')"
           node scripts/smoke.mjs http://localhost:8796/mcp
 
       - name: Container logs
@@ -74,7 +80,7 @@ jobs:
           docker logs api || true
           docker logs server || true
 
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         if: env.PUSH == 'true'
         with:
           registry: ghcr.io
@@ -82,7 +88,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - id: meta-api
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
           images: ghcr.io/randrade23/metroporto-mcp-api
           tags: |
@@ -91,7 +97,7 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
       - id: meta-server
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
           images: ghcr.io/randrade23/metroporto-mcp-server
           tags: |
@@ -102,7 +108,7 @@ jobs:
 
       - name: Push api (amd64+arm64)
         if: env.PUSH == 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           target: api
@@ -114,7 +120,7 @@ jobs:
 
       - name: Push server (amd64+arm64)
         if: env.PUSH == 'true'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           target: server

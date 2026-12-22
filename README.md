@@ -69,6 +69,14 @@ The `Dockerfile` has two targets, built on distroless `nodejs22-debian12:nonroot
 
 Tags: `sha-<short>`, `latest` (main), and semver on `v*` tags. The packages are private: grant other repositories read access in each package's settings.
 
+`docker-compose.yml` runs both containers with a read-only root filesystem, no capabilities and `no-new-privileges`, and publishes the MCP port on `127.0.0.1` only. Base images are pinned by digest and GitHub Actions by commit.
+
+### Keeping the timetable across restarts
+
+With `METRO_DATA_DIR` set, the API keeps the zips it holds there (the operator's current one, and any other still covering today or later), with where each came from. After a restart it answers from them at once and refreshes in the background, so it still has the current month when the operator has already replaced its file with next year's, or while its site is down. Damaged files are ignored; a missing, read-only or full directory is only a log line.
+
+The data has no stated licence: keep the directory (compose: the `feeds` volume) local. Never put it in an image or in git.
+
 ### Env
 
 | Var | Where | Default |
@@ -80,6 +88,7 @@ Tags: `sha-<short>`, `latest` (main), and semver on `v*` tags. The packages are 
 | `METRO_PAGE_URL` | api | `https://www.metrodoporto.pt/pages/337`, the operator page that links the GTFS zip |
 | `METRO_CKAN_URL` | api | `https://dadosabertos.cm-porto.pt`, the open-data portal (fallback) |
 | `METRO_EXTRA_FEED_URLS` | api | unset; comma-separated https URLs of extra GTFS zips to consider |
+| `METRO_DATA_DIR` | api | unset (compose: `/data`, a named volume); where the held GTFS zips are kept across restarts |
 | `METRO_FEED_WARMUP` | api | on; `0` stops the server loading the timetable at start and checking it every 15 minutes |
 | `METRO_API_URL` | mcp | `http://127.0.0.1:8789` |
 | `MCP_TRANSPORT` | mcp | `stdio` (or `http`) |
@@ -111,7 +120,7 @@ All are read-only. Each makes one API call.
 
 ## Service notices and special dates
 
-The operator announces some special days (e.g. closing early on 24 December) only as news, not in the timetable feed. Those are listed by hand in `packages/api/src/services/notices-data.ts`; answers for those dates carry `notices`, cancelled trips are removed and doubtful ones marked `uncertain: true`. A new announcement is not picked up automatically: see [how to add one](docs/data-sources.md#service-notices).
+The operator announces some special days (e.g. closing early on 24 December) only as news, not in the timetable feed. Those are listed by hand in `packages/api/src/services/notices-data.ts`; answers for those dates carry `notices`, cancelled trips are removed and doubtful ones marked `uncertain: true`. The daily feed check raises an alarm on a new announcement about service, but changes no answer: a person still adds the notice. See [how to add one](docs/data-sources.md#service-notices).
 
 ## Trip planning
 
@@ -164,6 +173,8 @@ Measured on 2026-12-21 with the built images (linux/arm64, Docker Desktop, cgrou
 | after up to 2,000 `plan_trip` and 320 `plan_trips` (12 destinations, 8 at a time) | 122-129 (159-166) | 68-70 (97-100) |
 
 Memory stops growing after the first few hundred plans, and nothing was OOM-killed. With the server limited to 128 MiB it peaked at 71 (100). The health checks start a second Node process inside the container, which is most of the gap between a state's usual and peak `memory.current`. **Give the API 256 MiB and the server 128 MiB.**
+
+Re-measured on 2026-12-22 with `METRO_DATA_DIR` on a volume and a read-only root filesystem (640 plan requests, 8 at a time): the API peaked at 118 MiB (125 RSS) with a cold volume and 91 (110) after a restart from it.
 
 ## Errors and logging
 

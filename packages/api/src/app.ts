@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { routePath } from "hono/route";
 import { AppError, UpstreamError } from "./lib/errors.js";
@@ -61,8 +62,11 @@ export function createApp(deps: AppDeps = {}) {
   app.get("/healthz", (c) => c.json({ ok: true }));
 
   if (deps.apiToken) {
+    // Compared as digests: equal lengths, and the time taken says nothing about the token.
+    const digest = (s: string) => createHash("sha256").update(s).digest();
+    const want = digest(`Bearer ${deps.apiToken}`);
     app.use("*", async (c, next) => {
-      if (c.req.header("authorization") !== `Bearer ${deps.apiToken}`) {
+      if (!timingSafeEqual(digest(c.req.header("authorization") ?? ""), want)) {
         return c.json({ error: { code: "UNAUTHORIZED", message: "Missing or invalid bearer token." } }, 401);
       }
       await next();
