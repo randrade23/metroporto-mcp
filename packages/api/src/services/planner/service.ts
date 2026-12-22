@@ -1,8 +1,9 @@
 import { AppError, badRequest, notFound, UpstreamError } from "../../lib/errors.js";
 import { haversineMeters } from "../../lib/geo.js";
-import { addDays, epochToLisbonIso, epochToLisbonTime, lisbonNow, lisbonToEpoch } from "../../lib/time.js";
+import { addDays, DAY_START, epochToLisbonIso, epochToLisbonTime, lisbonNow, lisbonToEpoch } from "../../lib/time.js";
 import { type FeedMeta, type FeedStore, serviceDays, type Timetable } from "../feed/index.js";
 import { looksLikeCoordinates, parseLatLon, type PlaceResolver, type ResolvedPlace, stationNamed } from "../places.js";
+import { noticeField, type NoticeRef, noticesFor } from "../notices.js";
 import { feedRef, TIMETABLE_ONLY } from "../schedule.js";
 import { buildNetwork, type Network, type NetworkFeeds, walkMetres, walkSeconds, type WalkModel } from "./network.js";
 import type { Endpoint, SearchOptions } from "./raptor.js";
@@ -41,6 +42,8 @@ const MANY_DEFAULT_LIMIT = 3;
 const PROVIDER = "metro";
 /** Options leave within this long after `after`; later than that, the answer says there is no metro until then. */
 export const HORIZON_S = 2 * 3600;
+/** For another date with no `after`: from DAY_START, far enough to reach the first trains. */
+export const DAY_START_HORIZON_S = 4 * 3600;
 /** How far ahead the first journey is looked for when none leaves within the horizon. */
 const NEXT_SEARCH_S = 26 * 3600;
 /** Networks kept, one per query date. */
@@ -81,6 +84,8 @@ export type Leg =
       arrival: string;
       stops: number;
       realtime: false;
+      /** A service notice makes it doubtful that this train runs as far as `to`. */
+      uncertain?: true;
     };
 
 export interface Itinerary {
@@ -101,8 +106,10 @@ export interface Origin {
   realtime: false;
   source: "timetable";
   feed: Pick<FeedMeta, "source" | "validFrom" | "validUntil">;
-  /** Set when the day before is not covered, so trains still running after midnight may be missing. */
+  /** Set when the day before is not available, so trains still running after midnight may be missing. */
   warning?: string;
+  /** The operator's announcements about the dates the answer rests on. */
+  notices?: NoticeRef[];
 }
 
 export interface Outcome {
@@ -167,6 +174,7 @@ interface Context {
   o: PlannerOptions;
   net: Network;
   t0: number;
+  horizon: number;
   date: string;
   nextCovered: boolean;
   origin: Origin;
@@ -199,7 +207,7 @@ export class PlannerService {
       from: from.ref,
       to: to.ref,
       ...(otherPlaces ? { otherPlaces } : {}),
-      ...header(c),
+      ...header(c, [outcome!]),
       ...outcome!,
     };
   }
@@ -237,7 +245,7 @@ export class PlannerService {
     routed.forEach(({ i, end }, k) => {
       results[i] = { to: req.to[i]!, destination: end.ref, ...(end.others.length ? { otherPlaces: end.others } : {}), ...outcomes[k]! };
     });
-    return { provider: PROVIDER, from: from.ref, ...(from.others.length ? { otherPlaces: from.others } : {}), ...header(c), results };
+    return { provider: PROVIDER, from: from.ref, ...(from.others.length ? { otherPlaces: from.others } : {}), ...header(c, results), results };
   }
 
   private async context(req: Omit<PlanRequest, "from" | "to">, defaultLimit: number): Promise<Context> {
@@ -254,18 +262,19 @@ export class PlannerService {
     const tomorrow = addDays(req.date, 1);
     const next = this.feeds.peek(tomorrow);
     if (!next) void this.feeds.forDate(tomorrow).catch(() => {});
-    const after = req.after ?? (req.date === lisbonNow(now).date ? undefined : "00:00");
+    const after = req.after ?? (req.date === lisbonNow(now).date ? undefined : DAY_START);
     return {
       o,
       net: this.network({ previous: days.previous, current: days.current, next }),
       t0: after ? lisbonToEpoch(req.date, after) / 1000 : Math.floor(now / 1000),
+      horizon: after && !req.after ? DAY_START_HORIZON_S : HORIZON_S,
       date: req.date,
       nextCovered: next !== null,
       current: days.current.timetable,
       origin: {
         ...TIMETABLE_ONLY,
         feed: feedRef(days.current.feed),
-        ...(days.previous ? {} : { warning: "The day before is not covered: trains still running after midnight may be missing." }),
+        ...(days.previous ? {} : { warning: "No timetable for the day before is available: trains still running after midnight may be missing." }),
       },
     };
   }
@@ -331,7 +340,7 @@ export class PlannerService {
   /** Every destination's answer, from shared searches. */
   private route(c: Context, from: End, dests: End[]): Outcome[] {
     const { o, net, t0 } = c;
-    const window = { from: t0, until: t0 + HORIZON_S, maxRides: o.maxTransfers + 1, limit: o.limit };
+    const window = { from: t0, until: t0 + c.horizon, maxRides: o.maxTransfers + 1, limit: o.limit };
     const isPlace = (end: End) => end.ref.type === "place";
     const closer = (ends: End[]) => ({
       toleranceSeconds: o.closerStationToleranceSeconds,
@@ -364,36 +373,45 @@ export class PlannerService {
       const all = walk ? [{ leave: t0, it: walk.it }, ...rides] : rides;
       const outcome: Outcome = { itineraries: all.sort((a, b) => a.leave - b.leave || a.it.arrive.localeCompare(b.it.arrive)).slice(0, o.limit).map((x) => x.it) };
       if (rides.length) return outcome;
+      // An answer with no train says so with the day's notices, which may be why.
+      const why = noticesFor(dates(c)).map((n) => ` ${n.text}`).join("");
       // No train in the answer, but not for lack of trains at this hour: walking is all there is to say.
-      if (!served(k) || found[k]!.length) return { ...outcome, note: "Walking all the way is the best option: no metro journey helps." };
+      if (!served(k) || found[k]!.length) return { ...outcome, note: `Walking all the way is the best option: no metro journey helps.${why}` };
       const first = nextFound[late.indexOf(k)]?.filter(useful(k))[0];
       // Close ends that no train ever helps between: walking is the answer, with nothing to add.
       if (walk && !first) return outcome;
       if (first) outcome.nextJourney = format(net, first, from.ref, to.ref);
-      outcome.note = note(c, walk !== null, first);
+      outcome.note = note(c, walk !== null, first) + why;
       return outcome;
     });
   }
 }
 
-function header(c: Context) {
+/** The service dates a question is about: its own, and in the small hours the evening before. */
+const dates = (c: Context) => (c.t0 * 1000 < lisbonToEpoch(c.date, DAY_START) ? [addDays(c.date, -1), c.date] : [c.date]);
+
+function header(c: Context, outcomes: Outcome[]) {
+  const ridden = outcomes
+    .flatMap((o) => [...o.itineraries, ...(o.nextJourney ? [o.nextJourney] : [])])
+    .flatMap((it) => it.legs.flatMap((l) => (l.mode === "metro" ? [l.serviceDate] : [])));
   return {
     date: c.date,
     after: epochToLisbonIso(c.t0 * 1000),
     ...c.origin,
+    ...noticeField([...dates(c), ...ridden]),
     assumptions: c.o,
   };
 }
 
 function note(c: Context, walkable: boolean, first: Option | undefined): string {
-  const none = `No metro journey with at most ${c.o.maxTransfers} change(s) leaves within ${HORIZON_S / 3600} h of ${epochToLisbonTime(c.t0 * 1000)}`;
+  const none = `No metro journey with at most ${c.o.maxTransfers} change(s) leaves within ${c.horizon / 3600} h of ${epochToLisbonTime(c.t0 * 1000)}`;
   const walk = walkable ? " Walking all the way is possible." : "";
   if (first) {
     const at = epochToLisbonIso(first.leave * 1000);
     return `${none}: there is no train at this time. The first journey after that leaves on ${at.slice(0, 10)} at ${at.slice(11, 16)} (nextJourney).${walk}`;
   }
-  const unpublished = c.nextCovered ? "" : ` The timetable for ${addDays(c.date, 1)} is not published, so the next morning could not be searched.`;
-  return `${none}.${unpublished} If it is not late at night, try more changes (maxTransfers) or a longer walk (maxWalk).${walk}`;
+  const unsearched = c.nextCovered ? "" : ` No timetable for ${addDays(c.date, 1)} is available, so the next morning could not be searched.`;
+  return `${none}.${unsearched} If it is not late at night, try more changes (maxTransfers) or a longer walk (maxWalk).${walk}`;
 }
 
 const sameStation = (a: End, b: End) => a.ref.type === "stop" && a.ref.id === b.ref.id;
@@ -461,6 +479,7 @@ function format(net: Network, x: Option, from: PlaceRef, to: PlaceRef): Itinerar
       arrival: epochToLisbonIso(arr),
       stops: r.alightPos - r.boardPos,
       realtime: false,
+      ...(r.alightPos >= trip.uncertainFrom ? { uncertain: true as const } : {}),
     });
     previous = alight;
   }

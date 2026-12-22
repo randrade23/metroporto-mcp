@@ -1,4 +1,5 @@
 import { cmp, normalize } from "../../lib/text.js";
+import { isRemoved } from "../notices.js";
 import type { ServiceCalendar } from "./calendar.js";
 import type { Call, Fare, IsoDate, Line, Pattern, Station, Transfer, Trip } from "./types.js";
 
@@ -139,13 +140,16 @@ export class Timetable {
     return s;
   }
 
+  /**
+   * Whether a trip runs on a service date: its service does, and no service notice cancels it (see ../notices.ts).
+   * Ask this, never `servicesOn`, about a trip.
+   */
   runsOn(trip: Trip, date: IsoDate): boolean {
-    return this.servicesOn(date).has(trip.serviceId);
+    return this.servicesOn(date).has(trip.serviceId) && !isRemoved(trip, date);
   }
 
   /** The trips of one service date, in `trips` order. */
   tripsOn(date: IsoDate): Trip[] {
-    const s = this.servicesOn(date);
-    return this.trips.filter((t) => s.has(t.serviceId));
+    return this.trips.filter((t) => this.runsOn(t, date));
   }
 }

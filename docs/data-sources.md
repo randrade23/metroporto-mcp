@@ -77,7 +77,24 @@ The API therefore ignores a service on a date when all of these hold (`services/
 
 The affected service and dates are listed in the feed's warnings.
 
-The feed has no exceptions for 24 or 31 December, and none are invented.
+The feed has no exceptions for 24 or 31 December. The calendar is taken as published; what the operator announces outside the feed is added as a service notice.
+
+### Service notices
+
+The operator announces special service days as news on its site, not in the feed (first case: <https://www.metrodoporto.pt/pages/630?news_id=665>, 21 December 2026, Christmas 2026). They are kept, reviewed by hand, in `packages/api/src/services/notices-data.ts`. To add one:
+
+1. Read the official page. Add an entry with a unique `id`, `sourceUrl`, `publishedAt` and a short Portuguese `text` **in your own words** (do not copy the page).
+2. Add one rule per affected service date. All times are `"HH:mm"` of that service date (`"24:30"` is 00:30 the next day), and "start" means a trip leaving its first station:
+   - `lastStart`, `firstStart`: trips starting after / before this do not run;
+   - `stations`: `{"<station id>": {firstStart, lastStart}}` replaces them for trips starting there;
+   - `uncertain`: `startFrom` / `startBefore` (running trips that start from / before then may not run) and `callsAfter` (calls later than this may not happen).
+3. `pnpm test`: the data is validated (unknown keys and bad times are refused). Add a test for the new dates.
+
+Rules only remove trips or mark them uncertain, never add or move one, so they stay harmless if the operator later fixes the feed. A later small hour belongs to the previous service date: a rule for the 24th also cuts what would run after midnight that night. They are applied in `Timetable.runsOn`, which boards, schedules, trips, line counts and the planner all use. Answers that involve an affected date carry `notices: [{text, sourceUrl, publishedAt}]`.
+
+For Christmas 2026 the announced first departures (08:36 from Póvoa de Varzim, 09:10 from Aeroporto) are not in the feed's holiday timetable, nor in the printed one: the first trains kept there leave at 08:47 and 09:19. Nothing is added; the notice says the two may differ.
+
+Delete an entry once its dates are past and no longer of interest.
 
 ### Fares
 

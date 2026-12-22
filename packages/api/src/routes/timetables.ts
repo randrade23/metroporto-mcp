@@ -24,11 +24,11 @@ const limit = z
 export function timetableRoutes({ feeds, now }: RouteDeps) {
   const routes = new Hono();
 
-  routes.get("/stations/:id/departures", zValidator("query", z.object({ date, after, line: z.string().optional(), direction, limit }), validationHook), async (c) => {
+  routes.get("/stations/:id/departures", zValidator("query", z.object({ date, after, line: z.string().optional(), direction, to: z.string().optional(), limit }), validationHook), async (c) => {
     const q = c.req.valid("query");
     const t = now();
     return c.json(
-      await departureBoard(feeds, c.req.param("id"), dateParam(q.date, t), { after: q.after, line: q.line, direction: q.direction, limit: q.limit, now: t }),
+      await departureBoard(feeds, c.req.param("id"), dateParam(q.date, t), { after: q.after, line: q.line, direction: q.direction, to: q.to, limit: q.limit, now: t }),
     );
   });
 

@@ -14,7 +14,7 @@ const RULE = { toleranceSeconds: 180, minSavedM: 50 };
 function network(...lines: [number, number][][]): Network {
   const routes: Route[] = lines.map((calls, i) => {
     const times = calls.map((c) => c[1]);
-    return { stops: calls.map((c) => c[0]), trips: [{ id: `t${i}`, line: `${i}`, headsign: "", serviceDate: "2026-12-21", arr: times, dep: times }] };
+    return { stops: calls.map((c) => c[0]), trips: [{ id: `t${i}`, line: `${i}`, headsign: "", serviceDate: "2026-12-21", arr: times, dep: times, uncertainFrom: times.length }] };
   });
   const n = 1 + Math.max(...routes.flatMap((r) => r.stops));
   const stationRoutes: [number, number][][] = Array.from({ length: n }, () => []);

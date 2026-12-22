@@ -36,7 +36,7 @@ function network(rand: (n: number) => number): Network {
         at += 60 * (1 + rand(6));
         return x;
       });
-      const trip: RTrip = { id: `${l}-${t}`, line: `${l}`, headsign: "", serviceDate: "2026-12-21", arr: times, dep: times };
+      const trip: RTrip = { id: `${l}-${t}`, line: `${l}`, headsign: "", serviceDate: "2026-12-21", arr: times, dep: times, uncertainFrom: times.length };
       routes.push({ stops, trips: [trip] });
     }
   }

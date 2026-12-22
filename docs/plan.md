@@ -49,7 +49,10 @@ All tools are read-only and each makes one API call (parameters: see the README)
 ## Departures, schedules and trips
 
 - A departure board for date D includes D-1's trips still running after midnight, and continues past D's midnight. A line schedule and a trip are one service date.
-- A service time is the Lisbon wall clock (25:10 is 01:10 the next day). On the spring change day a time in the skipped hour comes out an hour later (01:30 -> 02:30+01:00); on the autumn one a time in the repeated hour means the second occurrence.
+- A service time counts from noon of the service date minus 12 h (GTFS), so durations stay true on the two clock-change nights; on those the time shown can differ by an hour from the one printed.
+- A date other than today starts at 04:00 when no `after` is given (`DAY_START`, `lib/time.ts`); the planner then looks 4 hours ahead instead of 2.
+- First and last trains are grouped by headsign; `to=` asks for a destination and gives one first and one last.
+- Service notices (announced special days) remove or flag trips: see `data-sources.md`.
 - `expectedByTimetable` on a trip is arithmetic on the timetable, never a position.
 
 ## Feed check
@@ -69,7 +72,7 @@ A daily workflow (`.github/workflows/feed-check.yml`, `pnpm feed-check`) fails i
 - A change takes at least 2 minutes and waits at most 60.
 - Where two trains share several stations, the change is where there is most time for it; stations within a minute of that are equal, and among them one named in `transfers.txt` wins, then the first along the first train. So a branch is never passed and ridden back, and on the trunk the direct train is preferred outright.
 - Between journeys with the same times and changes: less walking, then more changes at named stations, then line and trip id.
-- Only options leaving within 2 hours are listed. With none, `itineraries` is empty, `note` says why and `nextJourney` is the first one after that, if the timetable covers it.
+- Only options leaving within 2 hours are listed (4 from the default start of another date). With none, `itineraries` is empty, `note` says why and `nextJourney` is the first one after that, if the timetable covers it.
 - Unlike `unir-mcp` there are no `backups`: with no live times and frequent trains, the next options say the same.
 
 ## Code layout
@@ -89,5 +92,5 @@ A daily workflow (`.github/workflows/feed-check.yml`, `pnpm feed-check`) fails i
 
 - The feed expires on 2026-12-31 and has no 2027 service yet.
 - The feed-check workflow fails once fewer than 7 days remain (from 2026-12-26 unless a 2027 feed is published).
-- No exceptions for 24 or 31 December in the feed.
+- No exceptions for 24 or 31 December in the feed: announced changes are service notices, added by hand. Nothing watches the operator's news page.
 - No licence on either source: ask for permission before a public launch.

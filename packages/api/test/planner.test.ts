@@ -209,7 +209,7 @@ describe("GET /plan", () => {
     const late = await get("/plan?from=W1&to=T4&date=2026-12-31&after=02:00");
     expect(late.body.nextJourney.leave).toContain("2026-12-31T08:00");
     const over = await get("/plan?from=V1&to=T4&date=2026-12-31&after=23:00");
-    expect(over.body.note).toContain("2027-01-01 is not published");
+    expect(over.body.note).toContain("No timetable for 2027-01-01 is available");
     const jan = await get("/plan?from=W1&to=T4&date=2027-01-01");
     expect(jan.status).toBe(422);
     expect(jan.body.error.code).toBe("TIMETABLE_NOT_PUBLISHED");

@@ -8,13 +8,13 @@ import type { Call, IsoDate, Trip } from "./types.js";
  * A calendar day D is served by two service dates: D itself, and D-1 for the trips still running past midnight.
  * Each may come from a different feed (e.g. 1 January from the new one, 31 December's late trips from the old).
  *
- * "Clock seconds" below count from 00:00 of D: `serviceTime - offsetSeconds`. They are wall-clock values, so
- * `serviceTimeToEpoch(serviceDate, formatServiceTime(serviceTime))` gives the instant.
+ * "Clock seconds" below count from 00:00 of D: `serviceTime - offsetSeconds` (service seconds, so off by an hour
+ * on the nights the clocks change). `serviceTimeToEpoch(serviceDate, formatServiceTime(serviceTime))` gives the instant.
  */
 export interface ServiceDays {
   readonly date: IsoDate;
   readonly current: FeedForDate;
-  /** Null if no feed covers D-1: then D's first hours may be missing trips, so say so. */
+  /** Null if no feed for D-1 is available: then D's first hours may be missing trips, so say so. */
   readonly previous: FeedForDate | null;
 }
 
@@ -27,7 +27,8 @@ export async function serviceDays(store: FeedStore, date: IsoDate): Promise<Serv
   try {
     previous = await store.forDate(addDays(date, -1));
   } catch (e) {
-    if (!(e instanceof AppError && e.code === "TIMETABLE_NOT_PUBLISHED")) throw e;
+    // Not published, or could not be fetched: either way D itself can still be answered.
+    if (!(e instanceof AppError && (e.code === "TIMETABLE_NOT_PUBLISHED" || e.code === "TIMETABLE_UNAVAILABLE"))) throw e;
   }
   return { date, current, previous };
 }
@@ -73,10 +74,9 @@ export function callsOnDay(days: ServiceDays, stationId: string): DatedCall[] {
     [days.current, 0],
   ] as const) {
     if (!day) continue;
-    const running = day.timetable.servicesOn(day.date);
     for (const { trip, index } of day.timetable.callsAt(stationId)) {
       const clockSeconds = trip.departures[index]! - offsetSeconds;
-      if (clockSeconds >= 0 && running.has(trip.serviceId)) out.push({ trip, index, serviceDate: day.date, offsetSeconds, day, clockSeconds });
+      if (clockSeconds >= 0 && day.timetable.runsOn(trip, day.date)) out.push({ trip, index, serviceDate: day.date, offsetSeconds, day, clockSeconds });
     }
   }
   return out.sort(

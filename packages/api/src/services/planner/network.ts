@@ -1,6 +1,7 @@
 import { haversineMeters } from "../../lib/geo.js";
 import { cmp } from "../../lib/text.js";
-import { addDays, lisbonToEpoch } from "../../lib/time.js";
+import { serviceDayStart } from "../../lib/time.js";
+import { uncertainFrom } from "../notices.js";
 import { DAY_SECONDS, type FeedForDate, type Station, type Trip } from "../feed/index.js";
 
 /** The routing network of one query date: everything in it is indexed in a fixed order, so searches are deterministic. */
@@ -13,6 +14,8 @@ export interface RTrip {
   /** Epoch seconds at each position of the route. */
   arr: number[];
   dep: number[];
+  /** The first position a service notice makes uncertain; the number of positions if none. */
+  uncertainFrom: number;
 }
 
 export interface Route {
@@ -49,21 +52,6 @@ export interface WalkModel {
 export const walkMetres = (straightM: number, m: WalkModel) => Math.round(straightM * m.detourFactor);
 export const walkSeconds = (straightM: number, m: WalkModel) => Math.round((straightM * m.detourFactor) / m.walkSpeedMps);
 
-/** Epoch seconds of a service-day time, memoised per hour; same result as serviceTimeToEpoch. */
-function serviceClock(serviceDate: string): (seconds: number) => number {
-  const memo = new Map<number, number>();
-  return (secs) => {
-    const h = Math.floor(secs / 3600);
-    let base = memo.get(h);
-    if (base === undefined) {
-      const day = addDays(serviceDate, Math.floor(h / 24));
-      base = lisbonToEpoch(day, `${String(h % 24).padStart(2, "0")}:00`) / 1000;
-      memo.set(h, base);
-    }
-    return base + (secs - h * 3600);
-  };
-}
-
 /** The feeds behind one query date D: D-1 (trips running past midnight), D, and D+1 (the next morning). */
 export interface NetworkFeeds {
   previous: FeedForDate | null;
@@ -82,11 +70,11 @@ export function buildNetwork({ previous, current, next }: NetworkFeeds, model: W
   // Trips grouped by exact station sequence.
   const groups = new Map<string, { stops: number[]; trips: RTrip[] }>();
   for (const day of days) {
-    const clock = serviceClock(day.date);
+    const start = serviceDayStart(day.date) / 1000;
     for (const trip of day.timetable.tripsOn(day.date)) {
       // Of the day before, only what is still running after midnight.
       if (trip.stationIds.length < 2 || (day === previous && trip.arrivals.at(-1)! < DAY_SECONDS)) continue;
-      add(groups, stationIndex, trip, day.date, clock);
+      add(groups, stationIndex, trip, day.date, start);
     }
   }
   const routes: Route[] = [];
@@ -122,7 +110,7 @@ function add(
   stationIndex: Map<string, number>,
   trip: Trip,
   serviceDate: string,
-  clock: (s: number) => number,
+  start: number,
 ): void {
   const key = trip.stationIds.join(">");
   let g = groups.get(key);
@@ -132,8 +120,9 @@ function add(
     line: trip.lineId,
     headsign: trip.headsign,
     serviceDate,
-    arr: Array.from(trip.arrivals, clock),
-    dep: Array.from(trip.departures, clock),
+    arr: Array.from(trip.arrivals, (s) => start + s),
+    dep: Array.from(trip.departures, (s) => start + s),
+    uncertainFrom: uncertainFrom(trip, serviceDate),
   });
 }
 

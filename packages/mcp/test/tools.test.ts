@@ -51,8 +51,8 @@ describe("each tool makes one GET with its parameters", () => {
     ["get_departures", { station: "5726" }, "/stations/5726/departures"],
     [
       "get_departures",
-      { station: "5726", date: "today", after: "08:05", line: "D", direction: 0, limit: 3 },
-      "/stations/5726/departures?date=today&after=08%3A05&line=D&direction=0&limit=3",
+      { station: "5726", date: "today", after: "08:05", line: "D", direction: 0, to: "5791", limit: 3 },
+      "/stations/5726/departures?date=today&after=08%3A05&line=D&direction=0&to=5791&limit=3",
     ],
     ["get_line_schedule", { line: "D" }, "/lines/D/schedule?compact=1"],
     ["get_line_schedule", { line: "D", date: "today", direction: 1, station: "5726" }, "/lines/D/schedule?date=today&direction=1&station=5726&compact=1"],

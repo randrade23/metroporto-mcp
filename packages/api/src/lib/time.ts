@@ -2,6 +2,12 @@
 
 export const TZ = "Europe/Lisbon";
 
+/**
+ * Where a date other than today starts when no time is asked for: after the night trains of the evening before and
+ * before the first train of the day.
+ */
+export const DAY_START = "04:00";
+
 const partsFmt = new Intl.DateTimeFormat("en-US", {
   timeZone: TZ,
   hourCycle: "h23",
@@ -30,7 +36,10 @@ export function lisbonNow(now: number = Date.now()): { date: string; time: strin
   return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
 }
 
-/** Converts a Lisbon wall-clock date + "HH:mm" to epoch ms. */
+/**
+ * Converts a Lisbon wall-clock date + "HH:mm" to epoch ms. A time that happens twice (autumn change) is the first; one
+ * that does not exist (spring change) comes out an hour later.
+ */
 export function lisbonToEpoch(date: string, time: string): number {
   const [y, m, d] = date.split("-").map(Number) as [number, number, number];
   const [hh, mm] = time.split(":").map(Number) as [number, number];
@@ -39,7 +48,8 @@ export function lisbonToEpoch(date: string, time: string): number {
   let t = guess - off * 60_000;
   const off2 = offsetMinutes(t);
   if (off2 !== off) t = guess - off2 * 60_000;
-  return t;
+  const earlier = t - 3_600_000;
+  return earlier + offsetMinutes(earlier) * 60_000 === guess ? earlier : t;
 }
 
 export function epochToLisbonIso(ms: number): string {
@@ -82,15 +92,20 @@ export function minutesOfDay(hhmm: string): number {
 }
 
 /**
+ * The instant GTFS service times count from: noon of the service date minus 12 h. That is midnight, except on the two
+ * days the clocks change, where it keeps the times after the change right and durations true.
+ */
+export function serviceDayStart(serviceDate: string): number {
+  return lisbonToEpoch(serviceDate, "12:00") - 12 * 3_600_000;
+}
+
+/**
  * A GTFS-style service time ("H:MM:SS" or "HH:MM:SS", hours may exceed 23) on a service date -> epoch ms.
  * "25:10:00" on 2026-12-07 is 01:10 on 2026-12-08.
  */
 export function serviceTimeToEpoch(serviceDate: string, time: string): number {
   const [h, m, s] = time.split(":").map(Number) as [number, number, number?];
-  const day = addDays(serviceDate, Math.floor(h / 24));
-  const hh = String(h % 24).padStart(2, "0");
-  const mm = String(m).padStart(2, "0");
-  return lisbonToEpoch(day, `${hh}:${mm}`) + (s ?? 0) * 1000;
+  return serviceDayStart(serviceDate) + (h * 3600 + m * 60 + (s ?? 0)) * 1000;
 }
 
 /** Epoch ms -> Lisbon wall-clock "HH:mm". */

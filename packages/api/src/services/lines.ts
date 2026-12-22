@@ -1,5 +1,6 @@
 import { lisbonNow } from "../lib/time.js";
 import type { FeedStore, IsoDate, Line, LoadedFeed, Pattern, Timetable } from "./feed/index.js";
+import { noticeField } from "./notices.js";
 import { feedRef, requireLine, TIMETABLE_ONLY } from "./schedule.js";
 
 export interface LineView {
@@ -83,13 +84,13 @@ export class LineService {
   async list(date?: IsoDate, { compact = false } = {}) {
     const d = await this.load(date);
     const lines = d.timetable.lines.map((l) => lineView(d.timetable, l, d.date));
-    return { ...TIMETABLE_ONLY, feed: feedRef(d.feed), date: d.date, lines: compact ? lines.map(summary) : lines };
+    return { ...TIMETABLE_ONLY, feed: feedRef(d.feed), date: d.date, ...noticeField([d.date]), lines: compact ? lines.map(summary) : lines };
   }
 
   /** By short name or route id ("Bx" or "Bexp"), any case. */
   async get(id: string, date?: IsoDate) {
     const d = await this.load(date);
     const line = requireLine(id, d.timetable);
-    return { ...TIMETABLE_ONLY, feed: feedRef(d.feed), date: d.date, line: lineView(d.timetable, line, d.date) };
+    return { ...TIMETABLE_ONLY, feed: feedRef(d.feed), date: d.date, ...noticeField([d.date]), line: lineView(d.timetable, line, d.date) };
   }
 }

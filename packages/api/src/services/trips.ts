@@ -2,6 +2,7 @@
 import { notFound } from "../lib/errors.js";
 import { addDays, epochToLisbonIso, lisbonNow } from "../lib/time.js";
 import { DAY_SECONDS, type FeedForDate, type FeedStore, type Trip } from "./feed/index.js";
+import { isRemoved, noticeField, noticesFor, uncertainFlag, uncertainFrom } from "./notices.js";
 import { departureInstant, feedIfPublished, feedRef, stationRef, TIMETABLE_ONLY } from "./schedule.js";
 
 /** How far ahead TRIP_NOT_RUNNING looks for the next date. */
@@ -34,7 +35,20 @@ export async function tripDetail(feeds: FeedStore, tripId: string, date: string,
     if (!asked.trip) {
       throw notFound("TRIP_NOT_FOUND", "No trip has this id in the timetable for this date. Trip ids change between timetable versions.", { tripId, date });
     }
-    throw notFound("TRIP_NOT_RUNNING", `This trip does not run on ${date}.`, { tripId, date, ...(await nextRun(feeds, day, asked.trip, date)) });
+    // Cancelled by a notice: the date's own run, or the after-midnight one of the day before.
+    const yesterday = addDays(date, -1);
+    const cancelled = [
+      ...(day.timetable.servicesOn(date).has(asked.trip.serviceId) && isRemoved(asked.trip, date) ? [date] : []),
+      ...(before.trip && before.day!.timetable.servicesOn(yesterday).has(before.trip.serviceId) && isRemoved(before.trip, yesterday) ? [yesterday] : []),
+    ];
+    const notices = noticesFor([date, ...cancelled]);
+    const why = cancelled.length ? ` A service notice cancels it: ${noticesFor(cancelled)[0]!.text}` : "";
+    throw notFound("TRIP_NOT_RUNNING", `This trip does not run on ${date}.${why}`, {
+      tripId,
+      date,
+      ...(await nextRun(feeds, day, asked.trip, date)),
+      ...(notices.length ? { notices } : {}),
+    });
   }
 
   const { day, trip } = run;
@@ -47,6 +61,7 @@ export async function tripDetail(feeds: FeedStore, tripId: string, date: string,
       sequence: i,
       scheduledTime: dep.scheduledTime,
       scheduled: dep.scheduled,
+      ...uncertainFlag(trip, day.date, i),
       ...(trip.arrivals[i] === trip.departures[i] ? {} : { scheduledArrivalTime: departureInstant(day.date, trip.arrivals[i]!).scheduledTime }),
     };
   });
@@ -60,6 +75,8 @@ export async function tripDetail(feeds: FeedStore, tripId: string, date: string,
     serviceDate: day.date,
     ...TIMETABLE_ONLY,
     feed: feedRef(day.feed),
+    ...noticeField([date, day.date]),
+    ...(uncertainFrom(trip, day.date) === 0 ? { uncertain: true } : {}),
     from: stationRef(t, trip.stationIds[0]!),
     to: stationRef(t, trip.stationIds.at(-1)!),
     wheelchairAccessible: trip.wheelchairAccessible,

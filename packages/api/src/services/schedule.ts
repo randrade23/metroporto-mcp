@@ -1,13 +1,13 @@
 /**
  * A line's timetable for one service date, plus the helpers shared with departures.ts and trips.ts.
  *
- * Service times and daylight saving: a time is the Lisbon wall clock printed in the timetable (25:10 is 01:10 the next
- * day), turned into an instant by lib/time.ts. So on 2027-03-28, when 01:00-01:59 does not exist, such a time comes out
- * an hour later (01:30 -> 02:30+01:00); on 2026-10-25, when 01:00-01:59 happens twice, it means the second (+00:00).
+ * A service time becomes an instant as GTFS defines it (lib/time.ts `serviceDayStart`), so on the nights the clocks
+ * change the wall-clock time shown can differ by an hour from the one printed, and durations stay true.
  */
 import { AppError, notFound } from "../lib/errors.js";
 import { cmp } from "../lib/text.js";
 import { addDays, epochToLisbonIso, epochToLisbonTime, serviceTimeToEpoch } from "../lib/time.js";
+import { noticeField, uncertainFlag } from "./notices.js";
 import { type FeedForDate, type FeedMeta, type FeedStore, formatServiceTime, type Line, type Station, type Timetable, type Trip } from "./feed/index.js";
 
 /** On every answer resting on a timetable: nothing in it was observed. */
@@ -49,12 +49,12 @@ export const lineNotAtStation = (line: Line, station: Station) =>
 
 export const isNotPublished = (e: unknown) => e instanceof AppError && e.code === "TIMETABLE_NOT_PUBLISHED";
 
-/** The feed for a date, or null if no published timetable covers it. */
+/** The feed for a date, or null if none is available: not published, or it could not be fetched. */
 export async function feedIfPublished(feeds: FeedStore, date: string): Promise<FeedForDate | null> {
   try {
     return await feeds.forDate(date);
   } catch (e) {
-    if (isNotPublished(e)) return null;
+    if (isNotPublished(e) || (e instanceof AppError && e.code === "TIMETABLE_UNAVAILABLE")) return null;
     throw e;
   }
 }
@@ -83,19 +83,19 @@ export async function lineSchedule(feeds: FeedStore, lineInput: string, date: st
   if (station && !lineAtStation(t, line.id, station.id)) throw lineNotAtStation(line, station);
 
   const running = t.tripsOn(date).filter((x) => x.lineId === line.id);
-  const head = { line: { id: line.id, color: line.color }, date, serviceDate: date, ...TIMETABLE_ONLY, feed: feedRef(feed) };
+  const head = { line: { id: line.id, color: line.color }, date, serviceDate: date, ...TIMETABLE_ONLY, feed: feedRef(feed), ...noticeField([date]) };
   if (!running.length) return { ...head, runs: false, ...notRunningReason(t, line.id, date), directions: [] };
 
   const directions = ([0, 1] as const)
     .filter((d) => opts.direction === undefined || d === opts.direction)
     .flatMap((direction) => {
-      const rows: { trip: Trip; at: number; time: string; nextDay: boolean }[] = [];
+      const rows: { trip: Trip; at: number; time: string; nextDay: boolean; uncertain?: true }[] = [];
       for (const trip of running) {
         if (trip.direction !== direction) continue;
         const i = station ? trip.stationIds.indexOf(station.id) : 0;
         if (i < 0 || i === trip.stationIds.length - 1) continue; // does not depart from there
         const { at, scheduledTime, scheduled } = departureInstant(date, trip.departures[i]!);
-        rows.push({ trip, at, time: scheduledTime, nextDay: scheduled.slice(0, 10) !== date });
+        rows.push({ trip, at, time: scheduledTime, nextDay: scheduled.slice(0, 10) !== date, ...uncertainFlag(trip, date, i) });
       }
       if (!rows.length) return [];
       rows.sort((a, b) => a.at - b.at || cmp(a.trip.id, b.trip.id));
@@ -122,6 +122,7 @@ export async function lineSchedule(feeds: FeedStore, lineInput: string, date: st
           departures: rows.map((r) => ({
             time: r.time,
             ...(r.nextDay ? { nextDay: true } : {}),
+            ...(r.uncertain ? { uncertain: true as const } : {}),
             ...(patterns.length > 1 ? { pattern: keys.get(r.trip.patternId)! } : {}),
             tripId: r.trip.id,
           })),
@@ -147,7 +148,11 @@ export function compactSchedule({ directions, ...head }: Schedule) {
     ...head,
     directions: directions.map(({ departures, patterns, ...d }) => ({
       ...d,
-      patterns: patterns.map(({ key, ...p }) => ({ ...p, times: departures.filter((x) => patterns.length === 1 || x.pattern === key).map((x) => x.time) })),
+      patterns: patterns.map(({ key, ...p }) => {
+        const own = departures.filter((x) => patterns.length === 1 || x.pattern === key);
+        const uncertainTimes = own.filter((x) => x.uncertain).map((x) => x.time);
+        return { ...p, times: own.map((x) => x.time), ...(uncertainTimes.length ? { uncertainTimes } : {}) };
+      }),
     })),
   };
 }

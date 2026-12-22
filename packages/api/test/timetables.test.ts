@@ -112,13 +112,21 @@ describe("departures", () => {
     expect(body).not.toHaveProperty("nothingLeft");
   });
 
-  it("starts another date at 00:00 with the night before's late trips", async () => {
-    const { body } = await api()("/stations/S1/departures?date=2026-12-22");
-    expect(body.after).toBe("2026-12-22T00:00:00+00:00");
+  it("starts another date at 04:00; after=00:00 shows the night before's late trips", async () => {
+    const plain = (await api()("/stations/S1/departures?date=2026-12-22")).body;
+    expect(plain.after).toBe("2026-12-22T04:00:00+00:00");
+    expect(plain.departures[0]).toMatchObject({ tripId: "w1", serviceDate: "2026-12-22" });
+    expect(plain.firstDepartures.map((f: any) => [f.line, f.headsign, f.tripId])).toEqual([
+      ["A", "Três", "w1"],
+      ["A", "Dois", "w2"],
+      ["Bx", "Três", "x1"],
+    ]);
+    const { body } = await api()("/stations/S1/departures?date=2026-12-22&after=00:00");
     expect(body.departures[0]).toMatchObject({ tripId: "w4", serviceDate: "2026-12-21", scheduled: "2026-12-22T01:00:00+00:00" });
     expect(ids(body.departures).slice(1, 4)).toEqual(["w1", "x1", "w2"]);
-    // A future date's last train is that day's own.
-    expect(body.lastDepartures.map((l: any) => [l.line, l.headsign, l.tripId, l.serviceDate])).toEqual([
+    // A future date's last train is that day's own, unless the small hours are asked for.
+    expect(body.lastDepartures.map((l: any) => l.serviceDate)).toEqual(["2026-12-21", "2026-12-21", "2026-12-21"]);
+    expect(plain.lastDepartures.map((l: any) => [l.line, l.headsign, l.tripId, l.serviceDate])).toEqual([
       ["A", "Dois", "w2", "2026-12-22"],
       ["A", "Três", "w4", "2026-12-22"],
       ["Bx", "Três", "x1", "2026-12-22"],
@@ -176,7 +184,7 @@ describe("departures", () => {
   it("says when tomorrow has no published timetable instead of implying no service", async () => {
     const { body } = await api()("/stations/S3/departures?date=2026-12-31&after=09:00&direction=1");
     expect(body.departures).toEqual([]);
-    expect(body.nothingLeft).toMatchObject({ nextDeparture: null, notPublishedDate: "2027-01-01" });
+    expect(body.nothingLeft).toMatchObject({ nextDeparture: null, noTimetableDate: "2027-01-01" });
     expect(body.nothingLeft.message).toContain("does not mean there is no service");
   });
 
@@ -218,10 +226,10 @@ describe("departures", () => {
     expect((await get("/trips/nw4")).body).toMatchObject({ serviceDate: "2027-01-01" });
   });
 
-  it("reads a time in the repeated hour (25 October) as the second occurrence", async () => {
+  it("counts service times from noon minus 12 h on the autumn change night", async () => {
     const { body } = await api("2026-10-24T12:00:00+01:00", standard(bothYears))("/stations/S1/departures?date=2026-10-25&after=00:30");
     expect(body.after).toBe("2026-10-25T00:30:00+01:00");
-    expect(body.departures[0]).toMatchObject({ tripId: "s2", serviceDate: "2026-10-24", scheduledTime: "01:30", scheduled: "2026-10-25T01:30:00+00:00" });
+    expect(body.departures[0]).toMatchObject({ tripId: "s2", serviceDate: "2026-10-24", scheduledTime: "01:30", scheduled: "2026-10-25T01:30:00+01:00" });
     expect(body.departures[1]).toMatchObject({ tripId: "u1", scheduled: "2026-10-25T09:00:00+00:00" });
   });
 
