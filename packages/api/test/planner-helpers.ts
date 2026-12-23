@@ -101,19 +101,17 @@ export type Json = any;
 export interface Setup extends FeedOptions {
   zip?: Uint8Array;
   now?: number;
-  /** The geocoder's hits for a text; an Error makes the call fail with it. */
-  geocoder?: (text: string) => object[] | Error;
+  /** Collects every request the app sends through the global `fetch`; the planner should send none. */
+  requests?: string[];
 }
 
 export function api(setup: Setup = {}) {
   const fake = standard(setup.zip ?? plannerZip(setup));
   const now = () => setup.now ?? NOW;
   const feeds = fake.store();
-  // The geocoder is the only thing that uses the global fetch; no test reaches the network.
   vi.stubGlobal("fetch", async (input: string | URL) => {
-    const hits = setup.geocoder?.(new URL(String(input)).searchParams.get("text")!) ?? [];
-    if (hits instanceof Error) throw hits;
-    return new Response(JSON.stringify({ data: hits }));
+    setup.requests?.push(String(input));
+    throw new Error("no test reaches the network");
   });
   const app = createApp({ feeds, now });
   return async (path: string): Promise<{ status: number; body: Json; text: string }> => {

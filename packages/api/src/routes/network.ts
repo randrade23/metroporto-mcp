@@ -21,8 +21,8 @@ const dateQuery = z.object({ date: z.string().optional() });
 const linesQuery = dateQuery.extend({ compact: z.enum(["0", "1"]).optional() });
 const faresQuery = z.object({ from: text.min(1), to: text.min(1) });
 
-export function networkRoutes({ feeds, now, places }: RouteDeps): Hono {
-  const stations = new StationService(feeds, places);
+export function networkRoutes({ feeds, now }: RouteDeps): Hono {
+  const stations = new StationService(feeds);
   const lines = new LineService(feeds, now);
   const fares = new FareService(feeds);
   const status = new StatusService(feeds, { now });

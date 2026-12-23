@@ -2,7 +2,7 @@ import { AppError, badRequest, notFound, UpstreamError } from "../../lib/errors.
 import { haversineMeters } from "../../lib/geo.js";
 import { addDays, DAY_START, epochToLisbonIso, epochToLisbonTime, lisbonNow, lisbonToEpoch } from "../../lib/time.js";
 import { type FeedMeta, type FeedStore, serviceDays, type Station, type Timetable } from "../feed/index.js";
-import { looksLikeCoordinates, parseLatLon, type PlaceResolver, type ResolvedPlace, stationNamed } from "../places.js";
+import { resolvePlace } from "../places.js";
 import { noticeField, type NoticeRef, noticesFor } from "../notices.js";
 import { feedRef, TIMETABLE_ONLY } from "../schedule.js";
 import { buildNetwork, type Network, type NetworkFeeds, walkMetres, walkSeconds, type WalkModel } from "./network.js";
@@ -54,11 +54,9 @@ export interface PlaceRef {
   id?: string;
   stopId?: string;
   name: string;
-  area?: string;
   latitude: number;
   longitude: number;
-  source?: "coordinates" | "geocoder";
-  partialMatch?: true;
+  source?: "coordinates";
 }
 
 export interface StationRef {
@@ -123,7 +121,6 @@ export interface TripPlan extends Outcome, Origin {
   provider: string;
   from: PlaceRef;
   to: PlaceRef;
-  otherPlaces?: { from?: ResolvedPlace[]; to?: ResolvedPlace[] };
   date: string;
   after: string;
   assumptions: PlannerOptions;
@@ -134,7 +131,6 @@ export interface DestinationResult extends Outcome {
   to: string;
   /** Where it was resolved to; absent when it could not be. */
   destination?: PlaceRef;
-  otherPlaces?: ResolvedPlace[];
   /** This destination failed; the others are unaffected. */
   error?: { code: string; message: string; details?: unknown };
 }
@@ -142,7 +138,6 @@ export interface DestinationResult extends Outcome {
 export interface TripPlans extends Origin {
   provider: string;
   from: PlaceRef;
-  otherPlaces?: ResolvedPlace[];
   date: string;
   after: string;
   assumptions: PlannerOptions;
@@ -167,7 +162,6 @@ export interface PlanManyRequest extends Omit<PlanRequest, "to"> {
 interface End {
   ref: PlaceRef;
   stations: Endpoint;
-  others: ResolvedPlace[];
 }
 
 interface Context {
@@ -187,7 +181,6 @@ export class PlannerService {
   constructor(
     private readonly feeds: FeedStore,
     private readonly now: () => number,
-    private readonly places: PlaceResolver,
   ) {}
 
   async plan(req: PlanRequest): Promise<TripPlan> {
@@ -198,15 +191,10 @@ export class PlannerService {
     const walk = walkOption(from.ref, to.ref, c);
     if (unreachable && !walk) throw unreachable;
     const [outcome] = this.route(c, from, [to]);
-    const otherPlaces =
-      from.others.length || to.others.length
-        ? { ...(from.others.length ? { from: from.others } : {}), ...(to.others.length ? { to: to.others } : {}) }
-        : undefined;
     return {
       provider: PROVIDER,
       from: from.ref,
       to: to.ref,
-      ...(otherPlaces ? { otherPlaces } : {}),
       ...header(c, [outcome!]),
       ...outcome!,
     };
@@ -243,9 +231,9 @@ export class PlannerService {
 
     const outcomes = this.route(c, from, routed.map((r) => r.end));
     routed.forEach(({ i, end }, k) => {
-      results[i] = { to: req.to[i]!, destination: end.ref, ...(end.others.length ? { otherPlaces: end.others } : {}), ...outcomes[k]! };
+      results[i] = { to: req.to[i]!, destination: end.ref, ...outcomes[k]! };
     });
-    return { provider: PROVIDER, from: from.ref, ...(from.others.length ? { otherPlaces: from.others } : {}), ...header(c, results), results };
+    return { provider: PROVIDER, from: from.ref, ...header(c, results), results };
   }
 
   private async context(req: Omit<PlanRequest, "from" | "to">, defaultLimit: number): Promise<Context> {
@@ -294,48 +282,29 @@ export class PlannerService {
     return net;
   }
 
-  /** A station id or name, "lat,lon" or a place, with the stations one can walk to from it. */
+  /** A station id or name, or "lat,lon", with the stations one can walk to from it. */
   private async end(input: string, c: Context): Promise<End> {
     const text = input.trim();
-    const { net } = c;
     // A station's name is that station, looked up in the query date's own feed.
-    const station = c.current.station(text) ?? (looksLikeCoordinates(text) ? null : stationNamed(text, c.current.stations));
-    if (station) return this.stationEnd(station, c);
-    const byPoint = looksLikeCoordinates(text);
-    if (byPoint && !parseLatLon(text)) throw badRequest("INVALID_REQUEST", "Those coordinates are out of range.");
-    if (/^\d+$/.test(text)) throw notFound("STATION_NOT_FOUND", "No station has this id.", { id: text });
-    const located = await this.places.locate(text);
-    if (!located) throw notFound("PLACE_NOT_FOUND", 'No such place was found around the metro. Try another name or pass "lat,lon".');
-    const { name, area, latitude, longitude, partialMatch, stationId } = located.place;
-    // A station with a context only geocoder answers can confirm ("Santo Ovídio, Gaia") is still that station.
-    const confirmed = stationId ? c.current.station(stationId) : undefined;
-    if (confirmed) return this.stationEnd(confirmed, c);
-    const ref: PlaceRef = {
-      type: "place",
-      name,
-      ...(area ? { area } : {}),
-      latitude,
-      longitude,
-      source: byPoint ? "coordinates" : "geocoder",
-      ...(partialMatch ? { partialMatch } : {}),
-    };
-    return this.placeEnd(ref, located.otherPlaces, c);
+    const found = resolvePlace(text, c.current);
+    if ("station" in found) return this.stationEnd(found.station, c);
+    return this.pointEnd({ type: "place", name: text, ...found.point, source: "coordinates" }, c);
   }
 
   private stationEnd({ id, name, lat, lon }: Station, { net }: Context): End {
     const i = net.stationIndex.get(id)!;
     const stations: Endpoint = new Map([[i, [0, 0]]]);
     for (const w of net.footpaths[i]!) stations.set(w.to, [w.seconds, w.metres]);
-    return { ref: { type: "stop", id, stopId: id, name, latitude: lat, longitude: lon }, stations, others: [] };
+    return { ref: { type: "stop", id, stopId: id, name, latitude: lat, longitude: lon }, stations };
   }
 
-  private placeEnd(ref: PlaceRef, others: ResolvedPlace[], { net, o }: Context): End {
+  private pointEnd(ref: PlaceRef, { net, o }: Context): End {
     const stations: Endpoint = new Map();
     net.stations.forEach((s, i) => {
       const d = haversineMeters(ref.latitude, ref.longitude, s.lat, s.lon);
       if (d <= o.maxWalkM && net.stationRoutes[i]!.length) stations.set(i, [walkSeconds(d, o), walkMetres(d, o)]);
     });
-    return { ref, stations, others };
+    return { ref, stations };
   }
 
   /** Every destination's answer, from shared searches. */

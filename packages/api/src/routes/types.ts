@@ -3,12 +3,9 @@
  * (e.g. `routes.get("/stations", ...)`), mounted by one line in app.ts below the auth middleware.
  */
 import type { FeedStore } from "../services/feed/index.js";
-import type { PlaceResolver } from "../services/places.js";
 
 export interface RouteDeps {
   feeds: FeedStore;
   /** Injectable clock. */
   now: () => number;
-  /** One for all routes, so they share its geocoder cache. */
-  places: PlaceResolver;
 }

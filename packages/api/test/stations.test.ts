@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { parseLatLon, PlaceService, placeFit } from "../src/services/places.js";
-import { standard } from "./helpers.js";
-import { FEED, fakeFetch, GEOCODER, geocoded, hit, testApp } from "./network-fixtures.js";
+import { parseLatLon } from "../src/services/places.js";
+import { testApp } from "./network-fixtures.js";
 
 beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => {}));
 afterEach(() => {
@@ -80,64 +79,37 @@ describe("near", () => {
     expect(web.requests).toEqual([]);
   });
 
-  it("refuses impossible coordinates without geocoding them", async () => {
+  it("refuses impossible coordinates", async () => {
     const { get, web } = testApp();
     expect(await get("/stations?near=141.1,-8.6")).toMatchObject({ status: 400, body: { error: { code: "INVALID_REQUEST" } } });
     expect(web.requests).toEqual([]);
   });
 
-  it("a place: geocoded, kept to the metro's surroundings, re-ranked, with accents restored", async () => {
-    const { get, web } = testApp({
-      [GEOCODER]: geocoded(
-        hit("Loja Capela Sao Bento", 41.1456, -8.6106, "Sé"),
-        hit("Capela Sao Bento", 38.71, -9.15, "Lisboa"), // outside
-        hit("Capela Sao Bento", 41.1455, -8.6104, "Sé"),
-      ),
-    });
-    const { body } = await get("/stations?near=Capela%20S%C3%A3o&radius=200");
-    expect(body.place).toEqual({ name: "Capela São Bento", area: "Sé", latitude: 41.1455, longitude: -8.6104 });
-    expect(body.otherPlaces).toEqual([{ name: "Loja Capela São Bento", area: "Sé", latitude: 41.1456, longitude: -8.6106 }]);
-    expect(names(body)).toEqual(["São Bento"]);
-    const sent = web.requests[0]!.searchParams;
-    expect(sent.get("text")).toBe("Capela São");
-    expect([...sent.keys()].sort()).toEqual(["numResults", "place", "placeBias", "text"]);
-    expect(sent.get("place")).toBe("41.2617,-8.6800"); // the middle of the stations, not anything of the caller's
-    await get("/stations?near=Capela%20S%C3%A3o");
-    expect(web.requests).toHaveLength(1); // cached
+  it("a station id is that station", async () => {
+    const { get, web } = testApp();
+    const { body } = await get("/stations?near=5766&radius=50");
+    expect(body.place).toEqual({ name: "Aliados", latitude: 41.1486, longitude: -8.6109, source: "station", stationId: "5766" });
+    expect(names(body)).toEqual(["Aliados"]);
+    expect((await get("/stations?near=999999")).body.error.code).toBe("STATION_NOT_FOUND");
+    expect(web.requests).toEqual([]);
   });
 
-  it("flags a partial match, and reports nothing found", async () => {
-    const partial = testApp({ [GEOCODER]: geocoded(hit("Rua Direita", 41.15, -8.61)) });
-    expect((await partial.get("/stations?near=Rua%20Torta")).body.place).toMatchObject({ name: "Rua Direita", partialMatch: true });
-    const none = testApp({ [GEOCODER]: geocoded(hit("Sintra", 38.8, -9.39)) });
-    expect(await none.get("/stations?near=Sintra")).toMatchObject({ status: 404, body: { error: { code: "PLACE_NOT_FOUND" } } });
-  });
-
-  it("a geocoder that is down is a clear error, and is asked again", async () => {
-    const { get, web } = testApp({ [GEOCODER]: 503 });
-    for (let i = 0; i < 2; i++) {
-      expect(await get("/stations?near=Bolh%C3%A3o")).toMatchObject({
-        status: 502,
-        body: { error: { code: "UPSTREAM_ERROR", message: 'The place search service failed. Pass "lat,lon" instead.', details: { upstreamStatus: 503 } } },
+  it("any other text is refused, without repeating it, and asks nobody", async () => {
+    const { get, web } = testApp();
+    for (const text of ["Capela Secreta", "Rua 5 de Outubro, 100", "Trindade, Gaia", "41.1496", "4000-285", "I am at 41.1496, -8.6109"]) {
+      const { status, body } = await get(`/stations?near=${encodeURIComponent(text)}`);
+      expect(status, text).toBe(404);
+      expect(body.error, text).toEqual({
+        code: "PLACE_NOT_FOUND",
+        message:
+          'Unknown place. This server accepts an exact station name, a station id or "lat,lon", not other place names or addresses. Search station names with find_stations (query).',
       });
     }
-    expect(web.requests).toHaveLength(2);
-    for (const body of ["<html>", JSON.stringify({ data: null, error: "boom" })]) {
-      expect((await testApp({ [GEOCODER]: body }).get("/stations?near=x")).status).toBe(502);
-    }
+    expect(web.requests).toEqual([]);
   });
 
-  it("a geocoder that hangs times out", async () => {
-    const places = new PlaceService(standard(FEED).store(), { fetchImpl: fakeFetch({ [GEOCODER]: "hang" }).fetch, timeoutMs: 20 });
-    await expect(places.locate("Bolhão")).rejects.toMatchObject({ name: "TimeoutError" });
-  });
-
-  it("parses coordinates and ranks as unir-mcp does", () => {
+  it("parses coordinates", () => {
     expect(parseLatLon(" 41.15, -8.61 ")).toEqual({ latitude: 41.15, longitude: -8.61 });
     expect(parseLatLon("Trindade")).toBeNull();
-    const q = "universidade aveiro";
-    expect(placeFit({ name: "Universidade de Aveiro" }, q)).toBeGreaterThan(placeFit({ name: "Livraria da Universidade de Aveiro" }, q));
-    expect(placeFit({ name: "Universidade", area: "Aveiro" }, q)).toBe(99);
-    expect(placeFit({ name: "Universidade do Porto" }, q)).toBe(0);
   });
 });

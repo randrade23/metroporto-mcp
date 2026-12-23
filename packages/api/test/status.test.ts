@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseStatusWidget, plainText, StatusService } from "../src/services/status.js";
 import { NOW, standard } from "./helpers.js";
-import { type Entry, FEED, fakeFetch, GEOCODER, ICONS, OK_ENTRIES, type Reply, STATUS_PAGE, statusPage, testApp } from "./network-fixtures.js";
+import { type Entry, FEED, fakeFetch, ICONS, OK_ENTRIES, type Reply, STATUS_PAGE, statusPage, testApp } from "./network-fixtures.js";
 
 let logged: string[];
 beforeEach(() => {
@@ -127,12 +127,12 @@ describe("status", () => {
 });
 
 describe("logs carry no arguments", () => {
-  it("for a failing geocoder, unknown ids and a failing status page", async () => {
-    const { get } = testApp({ [GEOCODER]: new TypeError("could not fetch SecretPlace"), [STATUS_PAGE]: 500 });
+  it("for unknown places, unknown ids and a failing status page", async () => {
+    const { get } = testApp({ [STATUS_PAGE]: 500 });
     for (const path of ["/stations?near=SecretPlace", "/stations?query=SecretPlace", "/stations/SecretId", "/fares?from=SecretId&to=5726", "/lines/SecretLine", "/status"]) {
       await get(path);
     }
-    expect(logged.length).toBe(2);
+    expect(logged.length).toBe(1);
     expect(logged.join("\n")).not.toMatch(/Secret/);
   });
 });

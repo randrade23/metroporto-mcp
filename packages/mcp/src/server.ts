@@ -34,8 +34,9 @@ export function createServer(api: ApiClient, options: ServerOptions = {}): McpSe
     {
       instructions:
         "Unofficial tools for Metro do Porto, the light rail network of the Porto metropolitan area, from its published GTFS " +
-        "timetable. Stations have ids (digits, e.g. \"5726\"): use find_stations to get them from names or places, then pass ids on. " +
-        "plan_trip, plan_trips and find_stations' near also take an exact station name, \"lat,lon\" or a place. Lines are " +
+        "timetable. Stations have ids (digits, e.g. \"5726\"): use find_stations (query) to get them from names, then pass ids on. " +
+        "plan_trip, plan_trips and find_stations' near also take an exact station name or \"lat,lon\"; no addresses or other " +
+        "place names. Lines are " +
         "letters (\"A\", \"D\", \"Bx\"). There is no realtime data: every time is a timetable time in Portugal local time, never " +
         "live. Answers may carry notices (the operator's announcements, e.g. early closing on a holiday): they override what the " +
         "usual timetable would suggest, so tell the user. TIMETABLE_NOT_PUBLISHED (none published for that date) and " +

@@ -1,9 +1,9 @@
-/** A station's name is that station, without asking the geocoder. */
+/** What a text stands for: a station's name or id. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Station } from "../src/services/feed/index.js";
-import { placeFit, PlaceService, stationNamed } from "../src/services/places.js";
-import { standard } from "./helpers.js";
-import { FEED, fakeFetch, GEOCODER, geocoded, hit, STATIONS, testApp } from "./network-fixtures.js";
+import { resolvePlace, stationsNamed } from "../src/services/places.js";
+import { feedZip, standard } from "./helpers.js";
+import { FEED, STATIONS, testApp } from "./network-fixtures.js";
 import { api, type Json } from "./planner-helpers.js";
 
 beforeEach(() => void vi.spyOn(console, "error").mockImplementation(() => {}));
@@ -24,79 +24,98 @@ const list = [
   station("8", "Parque"),
   station("9", "Sul"),
 ];
-const named = (text: string) => stationNamed(text, list)?.id ?? null;
+const named = (text: string) => stationsNamed(text, list).map((s) => s.id);
 
-describe("stationNamed", () => {
+describe("stationsNamed", () => {
   it("ignores case, accents and punctuation", () => {
-    for (const text of ["Trindade", "TRINDADE", "  tríndade. "]) expect(named(text)).toBe("1");
-    expect(named("senhora hora")).toBe("2");
-    expect(named("vila d’este")).toBe("6");
+    for (const text of ["Trindade", "TRINDADE", "  tríndade. "]) expect(named(text)).toEqual(["1"]);
+    expect(named("senhora hora")).toEqual(["2"]);
+    expect(named("vila d’este")).toEqual(["6"]);
   });
 
   it("takes either half of a double name, or both without the bar", () => {
     for (const text of ["NorteShopping", "Sete Bicas", "NorteShopping I Sete Bicas", "norteshopping sete bicas", "Centro"]) {
-      expect(named(text)).toBe(text === "Centro" ? "4" : "3");
+      expect(named(text)).toEqual(text === "Centro" ? ["4"] : ["3"]);
     }
   });
 
-  it("never guesses a shared name, and lets a whole name win over a half", () => {
-    expect(named("Modivas")).toBeNull();
-    expect(named("Parque")).toBeNull();
-    expect(named("Sul")).toBe("9");
+  it("gives every station of a shared name, and lets a whole name win over a half", () => {
+    expect(named("Modivas")).toEqual(["4", "5"]);
+    expect(named("Parque")).toEqual(["7", "8"]);
+    expect(named("Sul")).toEqual(["9"]);
   });
 
   it("takes the listed generic words around a name, and nothing else", () => {
     const wrapped = ["estação X", "estação de X", "Estação da X", "estacao do X", "metro X", "metro de X", "metro da X", "metro do X", "estação de metro X", "estação do metro de X", "X metro", "X station", "X metro station"];
-    for (const text of wrapped) expect(named(text.replace("X", "Trindade")), text).toBe("1");
-    for (const text of ["parque de estacionamento da Trindade", "hotel Trindade", "Trindade hotel", "metro Trindade station", "metro", "estação", "estação Parque"]) {
-      expect(named(text), text).toBeNull();
+    for (const text of wrapped) expect(named(text.replace("X", "Trindade")), text).toEqual(["1"]);
+    for (const text of ["parque de estacionamento da Trindade", "hotel Trindade", "Trindade hotel", "metro Trindade station", "metro", "estação"]) {
+      expect(named(text), text).toEqual([]);
     }
   });
 
-  it("leaves partial and near names to the geocoder", () => {
-    for (const text of ["Trind", "Hora", "Norte Shopping", "Vila", "Trindade Braga", "Trindade, Gaia", "", "e"]) expect(named(text), text).toBeNull();
+  it("takes the region after the name, and no other context", () => {
+    for (const text of ["Trindade, Porto", "Trindade, Porto, Portugal", "Trindade Porto"]) expect(named(text), text).toEqual(["1"]);
+    for (const text of ["Trindade, Gaia", "Trindade do Porto", "Trindade, Braga"]) expect(named(text), text).toEqual([]);
+  });
+
+  it("knows nothing of partial and near names", () => {
+    for (const text of ["Trind", "Hora", "Norte Shopping", "Vila", "Trindade Braga", "", "e"]) expect(named(text), text).toEqual([]);
   });
 });
 
-describe("PlaceService", () => {
-  it("resolves every station's own name to itself without the geocoder, which is down", async () => {
-    const web = fakeFetch({ [GEOCODER]: 503 });
-    const places = new PlaceService(standard(FEED).store(), { fetchImpl: web.fetch });
-    for (const [id, name, latitude, longitude] of STATIONS) {
-      expect(await places.locate(name)).toEqual({ place: { name, latitude, longitude, source: "station", stationId: id }, otherPlaces: [] });
+describe("resolvePlace", () => {
+  const timetable = async () => (await standard(FEED).store().current()).timetable;
+
+  it("takes a station's own name, id or coordinates", async () => {
+    const t = await timetable();
+    for (const [id, name] of STATIONS) {
+      for (const text of [id, name]) expect(resolvePlace(text, t), text).toMatchObject({ station: { id } });
     }
-    expect((await places.locate("estacao de sete bicas"))!.place.stationId).toBe("5725");
-    expect(web.requests).toEqual([]);
+    expect(resolvePlace("estacao de sete bicas", t)).toMatchObject({ station: { id: "5725" } });
+    expect(resolvePlace("41.1496,-8.6109", t)).toEqual({ point: { latitude: 41.1496, longitude: -8.6109 } });
+  });
+
+  it("throws for anything else", async () => {
+    const t = await timetable();
+    expect(() => resolvePlace("Capela Secreta", t)).toThrow(expect.objectContaining({ status: 404, code: "PLACE_NOT_FOUND" }));
   });
 });
 
 describe("/stations?near= with a station's name", () => {
   it("puts that station first at 0 m and says where the place came from", async () => {
-    const { get, web } = testApp({ [GEOCODER]: 503 });
+    const { get, web } = testApp();
     const { status, body } = await get("/stations?near=aliados");
     expect(status).toBe(200);
     expect(body.place).toEqual({ name: "Aliados", latitude: 41.1486, longitude: -8.6109, source: "station", stationId: "5766" });
-    expect(body.otherPlaces).toBeUndefined();
     expect(body.stations.slice(0, 2).map((s: Json) => [s.id, s.distanceM])).toEqual([
       ["5766", 0],
       ["5778", 346],
     ]);
     expect(web.requests).toEqual([]);
   });
+});
 
-  it("geocodes a partial name", async () => {
-    const { get, web } = testApp({ [GEOCODER]: geocoded(hit("Sao Joao", 41.18, -8.6)) });
-    expect((await get("/stations?near=S%C3%A3o%20Jo%C3%A3o")).body.place.source).toBeUndefined();
-    expect(web.requests).toHaveLength(1);
-  });
+// Two stations of one name, kilometres apart.
+const twins = feedZip({
+  from: "2026-09-07",
+  until: "2026-12-31",
+  files: {
+    "stops.txt": "stop_id,stop_name,stop_lat,stop_lon,zone_id\nTA,Twin,41.1,-8.6,Z\nTB,Twin,41.3,-8.6,Z\nTC,Other,41.2,-8.6,Z\n",
+    "routes.txt": "route_id,route_short_name\nD,D\n",
+    "trips.txt": "route_id,service_id,trip_id,direction_id\nD,ALL,n,0\n",
+    "stop_times.txt": "trip_id,arrival_time,departure_time,stop_id,stop_sequence\nn,08:00:00,08:00:00,TA,0\nn,08:02:00,08:02:00,TC,1\nn,08:10:00,08:10:00,TB,2\n",
+    "calendar.txt": "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\nALL,1,1,1,1,1,1,1,20260907,20261231\n",
+    "calendar_dates.txt": null,
+    "transfers.txt": null,
+    "shapes.txt": null,
+  },
 });
 
 describe("planner ends given by station name", () => {
-  const down = () => new Error("down");
   const q = "&date=2026-12-21&after=07:55&limit=2";
 
-  it("answers as for the id, with the geocoder down", async () => {
-    const get = api({ geocoder: down });
+  it("answers as for the id", async () => {
+    const get = api();
     const byId = (await get(`/plan?from=W1&to=T4${q}`)).body;
     const byName = await get(`/plan?from=station%20w1&to=esta%C3%A7%C3%A3o%20de%20Station%20T4${q}`);
     expect(byName.status).toBe(200);
@@ -105,7 +124,7 @@ describe("planner ends given by station name", () => {
   });
 
   it("sees the same station by name, or by name and id", async () => {
-    const get = api({ geocoder: down });
+    const get = api();
     for (const [from, to] of [["Station T4", "station t4"], ["Station T4", "T4"], ["T4", "metro Station T4"]]) {
       expect((await get(`/plan?from=${from}&to=${to}${q}`)).body.error.code).toBe("SAME_STATION");
     }
@@ -115,46 +134,16 @@ describe("planner ends given by station name", () => {
       ["Station T4", "T4"],
     ]);
   });
-});
 
-describe("placeFit", () => {
-  // Invented places.
-  const fit = (q: string, name: string, category?: string, area?: string) => placeFit({ name, category, area }, q);
-  const inOrder = (q: string, ...places: [string, string?][]) => {
-    const scores = places.map(([name, category]) => fit(q, name, category));
-    expect(scores, JSON.stringify(places)).toEqual([...scores].sort((a, b) => b - a));
-    expect(new Set(scores).size, JSON.stringify(places)).toBe(scores.length);
-  };
-
-  it("ranks whole words over the start of a word, and the exact name over a longer one", () => {
-    inOrder("lima", ["Lima"], ["Lima Velha"], ["Café Lima"], ["LimaBike"], ["Café LimaBike"]);
-  });
-
-  it("prefers the name with fewer words beyond the query's", () => {
-    inOrder("escola norte", ["Loja da Escola do Norte"], ["Centro de Desporto da Escola do Norte"]);
-  });
-
-  it("lets a town named by the query win over a namesake that is no settlement", () => {
-    // A city of that name, a parish of that name, a city holding the word, then anything else of that name.
-    inOrder("lima", ["Lima", "place_6"], ["Lima", "place_capital_8"], ["Vila Nova de Lima", "place_6"], ["Lima do Monte", "suburb"], ["Lima", "mast_general"]);
-    // A parish or village holding the word further on is just a longer name.
-    expect(fit("lima", "Vale de Lima", "place_capital_8")).toBeLessThan(fit("lima", "Lima", "mast_general"));
-    // Typing: a town whose word only begins with the query gets no help.
-    expect(fit("lim", "Lima", "place_6")).toBe(fit("lim", "Lima"));
-  });
-
-  it("keeps matches that need the area below any match on the name, and others at 0", () => {
-    expect(fit("lima porto", "Lima", "place_6", "Porto")).toBeLessThan(fit("lima porto", "Limas do Porto"));
-    expect(fit("lima porto", "Lima", "place_6", "Braga")).toBe(0);
-  });
-});
-
-describe("a bare town name", () => {
-  it("answers the town the geocoder lists after its namesakes, keeping its order among equals", async () => {
-    const town = { ...hit("Vila Nova de Lima", 41.19, -8.64), category: "place_6" };
-    const web = fakeFetch({ [GEOCODER]: geocoded(hit("LimaBike", 41.2, -8.65), hit("Lima", 41.21, -8.66), hit("Lima", 41.22, -8.67), town) });
-    const found = (await new PlaceService(standard(FEED).store(), { fetchImpl: web.fetch }).locate("Lima"))!;
-    expect(found.place.name).toBe("Vila Nova de Lima");
-    expect(found.otherPlaces.map((p) => p.latitude)).toEqual([41.21, 41.22, 41.2]);
+  it("lists the candidates for a shared name, never picking one", async () => {
+    const requests: string[] = [];
+    const get = api({ requests, zip: twins });
+    for (const path of [`from=Twin&to=TC`, `from=TC&to=Twin`]) {
+      const { status, body } = await get(`/plan?${path}${q}`);
+      expect(status).toBe(409);
+      expect(body.error.code).toBe("STATION_AMBIGUOUS");
+      expect(body.error.details.candidates.map((c: Json) => c.stationId)).toEqual(["TA", "TB"]);
+    }
+    expect(requests).toEqual([]);
   });
 });

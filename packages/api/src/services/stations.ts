@@ -2,7 +2,7 @@ import { badRequest, notFound } from "../lib/errors.js";
 import { haversineMeters } from "../lib/geo.js";
 import { cmp, normalize, scoreText } from "../lib/text.js";
 import type { FeedStore, Station, Timetable } from "./feed/index.js";
-import { looksLikeCoordinates, nameParts, parseLatLon, type PlaceResolver, type ResolvedPlace } from "./places.js";
+import { nameParts, resolvePlace } from "./places.js";
 import { feedRef, requireStation, TIMETABLE_ONLY } from "./schedule.js";
 
 export { nameParts };
@@ -28,6 +28,22 @@ export interface StationSearch {
   near?: string;
   radiusM?: number;
   limit?: number;
+}
+
+/** Where `near` is: the point given, or the station it names. */
+export interface NearPlace {
+  name: string;
+  latitude: number;
+  longitude: number;
+  source?: "station";
+  stationId?: string;
+}
+
+function nearPlace(text: string, t: Timetable): NearPlace {
+  const found = resolvePlace(text, t);
+  if ("point" in found) return { name: text, ...found.point };
+  const { id, name, lat, lon } = found.station;
+  return { name, latitude: lat, longitude: lon, source: "station", stationId: id };
 }
 
 export function stationView(t: Timetable, s: Station): StationView {
@@ -63,26 +79,14 @@ export function scoreStation(s: Pick<Station, "id" | "name">, q: string): number
 }
 
 export class StationService {
-  constructor(
-    private readonly feeds: FeedStore,
-    private readonly places: PlaceResolver,
-  ) {}
+  constructor(private readonly feeds: FeedStore) {}
 
   async search(p: StationSearch) {
     const query = p.query?.trim() || undefined;
     const near = p.near?.trim() || undefined;
-    if (!query && !near) throw badRequest("INVALID_REQUEST", 'Pass a query (station name or id), near ("lat,lon" or a place), or both.');
-    if (near && looksLikeCoordinates(near) && !parseLatLon(near)) throw badRequest("INVALID_REQUEST", "Those coordinates are out of range.");
+    if (!query && !near) throw badRequest("INVALID_REQUEST", 'Pass a query (station name or id), near (a station name, station id or "lat,lon"), or both.');
     const { timetable: t, feed } = await this.feeds.current();
-
-    let place: ResolvedPlace | undefined;
-    let otherPlaces: ResolvedPlace[] | undefined;
-    if (near) {
-      const found = await this.places.locate(near);
-      if (!found) throw notFound("PLACE_NOT_FOUND", 'No such place was found around the metro. Try another name or pass "lat,lon".');
-      place = found.place;
-      otherPlaces = found.otherPlaces.length ? found.otherPlaces : undefined;
-    }
+    const place = near ? nearPlace(near, t) : undefined;
 
     const q = query === undefined ? undefined : normalize(query);
     const radiusM = p.radiusM ?? DEFAULT_RADIUS_M;
@@ -102,7 +106,6 @@ export class StationService {
       ...TIMETABLE_ONLY,
       feed: feedRef(feed),
       ...(place ? { place } : {}),
-      ...(otherPlaces ? { otherPlaces } : {}),
       stations: hits.slice(0, limit).map(({ s, distanceM }) => ({ ...stationView(t, s), ...(distanceM === undefined ? {} : { distanceM }) })),
       truncated: hits.length > limit,
     };

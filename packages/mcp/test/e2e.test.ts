@@ -1,18 +1,18 @@
 /**
  * MCP client -> MCP HTTP server -> the real API app over fixture feeds. Nothing reaches the network: `fetch` answers the
- * API in process and the geocoder and status page from fixtures, and refuses anything else.
+ * API in process and the status page from fixtures, and refuses anything else.
  */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../api/src/app.js";
 import { NOW, standard } from "../../api/test/helpers.js";
-import { FEED, fakeFetch, GEOCODER, geocoded, hit, STATUS_PAGE, statusPage } from "../../api/test/network-fixtures.js";
+import { FEED, fakeFetch, STATUS_PAGE, statusPage } from "../../api/test/network-fixtures.js";
 import { ApiClient } from "../src/api-client.js";
 import { type RunningHttpServer, startHttpServer } from "../src/http.js";
 
 const API = "http://api.test";
-const web = fakeFetch({ [GEOCODER]: geocoded(hit("Praça", 41.148, -8.611, "Porto")), [STATUS_PAGE]: statusPage() });
+const web = fakeFetch({ [STATUS_PAGE]: statusPage() });
 let mcp: RunningHttpServer;
 let client: Client;
 
@@ -47,7 +47,7 @@ const timetable = { realtime: false, source: "timetable", feed: { source: "opera
 
 describe("the nine tools end to end", () => {
   it("stations, lines and fares", async () => {
-    expect(await call("find_stations", { near: "praça" })).toMatchObject({ ...timetable, place: { name: "Praça" } });
+    expect(await call("find_stations", { near: "41.148,-8.611" })).toMatchObject({ ...timetable, place: { name: "41.148,-8.611" } });
     expect((await call("find_stations", { query: "trindade" })).stations[0].id).toBe("5726");
     const lines = await call("get_lines");
     expect(lines).toMatchObject(timetable);
@@ -62,7 +62,6 @@ describe("the nine tools end to end", () => {
     expect(found.stations[0]).toMatchObject({ id: "5778", distanceM: 0 });
     const plan = await call("plan_trip", { from: "Trindade", to: "São Bento", after: "12:30" });
     expect(plan).toMatchObject({ from: { type: "stop", id: "5726" }, to: { type: "stop", id: "5778" } });
-    expect(web.requests.map((u) => u.searchParams.get("text"))).not.toContain("sao bento");
   });
 
   it("departures, schedule and trip", async () => {
@@ -76,9 +75,9 @@ describe("the nine tools end to end", () => {
     expect(schedule.directions[0]).not.toHaveProperty("departures");
   });
 
-  it("plans, sharing the geocoder cache with find_stations", async () => {
-    const plan = await call("plan_trip", { from: "praça", to: "5791", after: "07:00" });
-    expect(plan).toMatchObject({ ...timetable, from: { name: "Praça" } });
+  it("plans from coordinates and to several destinations", async () => {
+    const plan = await call("plan_trip", { from: "41.148,-8.611", to: "5791", after: "07:00" });
+    expect(plan).toMatchObject({ ...timetable, from: { name: "41.148,-8.611" } });
     const many = await call("plan_trips", { from: "5791", to: ["5778", "5723", "nowhere-at-all-99999"], after: "12:30" });
     expect(many).toMatchObject(timetable);
     expect(many.results.map((r: any) => r.to)).toEqual(["5778", "5723", "nowhere-at-all-99999"]);
@@ -86,7 +85,16 @@ describe("the nine tools end to end", () => {
     expect(itinerary).toMatchObject({ leaveTime: "13:00", legs: [{ mode: "metro", line: "D", from: { id: "5791", name: "Hospital São João" } }] });
     // The shape plan_trip gives, ISO instants and stop ids included.
     expect(itinerary).toMatchObject({ leave: "2026-12-21T13:00:00+00:00", legs: [{ serviceDate: "2026-12-21", from: { stopId: "5791" } }] });
-    expect(web.requests.filter((u) => u.searchParams.get("text") === "praça")).toHaveLength(1);
+  });
+
+  it("an unknown place is a clear error, and nothing is asked of anyone", async () => {
+    const before = web.requests.length;
+    for (const [tool, args] of [["find_stations", { near: "nowhere-at-all" }], ["plan_trip", { from: "nowhere-at-all", to: "5791" }]] as const) {
+      const res = (await client.callTool({ name: tool, arguments: args })) as any;
+      expect(res.isError).toBe(true);
+      expect(res.content[0].text).toMatch(/^PLACE_NOT_FOUND: Unknown place/);
+    }
+    expect(web.requests).toHaveLength(before);
   });
 
   it("status", async () => {
