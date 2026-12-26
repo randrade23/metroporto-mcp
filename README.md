@@ -113,6 +113,8 @@ All are read-only. Each makes one API call.
 | `get_fare` | `from`, `to` (station ids) | The Andante zone fare; `ambiguous: true` when the feed lists more than one. |
 | `get_line_status` | none | The operator's hand-written status per line: `ok`, `notice` or `unknown`. |
 
+The MCP server's `get_departures` rows leave out `direction` and `realtime: false`. The REST API answers in full.
+
 - Station ids are digits (`5726` = Trindade); only `find_stations` searches by part of a name. `plan_trip`, `plan_trips` and `find_stations`' `near` also take an exact station name or `lat,lon`. Lines are letters (`A`, `Bx`).
 - Addresses and other place names are not looked up (`PLACE_NOT_FOUND`): resolve them yourself and pass coordinates. A name more than one station has is `STATION_AMBIGUOUS`, with the candidates.
 - `date` is `YYYY-MM-DD`, `today` or `tomorrow`; `after` is `HH:mm`. Both are Portugal local time. Without `after`, today starts now and any other date at 04:00; `after=00:00` also shows the night trains of the evening before.
