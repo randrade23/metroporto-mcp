@@ -7,6 +7,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { type ApiClient, ApiError } from "./api-client.js";
+import { compactDepartures } from "./compact.js";
 
 export type Register = McpServer["registerTool"];
 export type RegisterTools = (register: Register, api: ApiClient) => void;
@@ -129,8 +130,10 @@ export const registerTools: RegisterTools = (register, api) => {
       annotations: readOnly,
     },
     (a) =>
-      run(() =>
-        api.get(`/stations/${seg(a.station)}/departures`, { date: a.date, after: a.after, line: a.line, direction: a.direction, to: a.to, limit: a.limit }),
+      run(async () =>
+        compactDepartures(
+          await api.get(`/stations/${seg(a.station)}/departures`, { date: a.date, after: a.after, line: a.line, direction: a.direction, to: a.to, limit: a.limit }),
+        ),
       ),
   );
 
