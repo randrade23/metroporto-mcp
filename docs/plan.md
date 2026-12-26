@@ -7,7 +7,7 @@ This is a rolling plan. Update it as phases land or the plan changes. The data w
 Same layout as `cp-mcp` and `unir-mcp`:
 
 ```
-agent ──MCP/stdio or HTTP──▶ packages/mcp ──HTTP──▶ packages/api ──HTTPS──▶ operator GTFS (CKAN fallback), status widget, geocoder
+agent ──MCP/stdio or HTTP──▶ packages/mcp ──HTTP──▶ packages/api ──HTTPS──▶ operator GTFS (CKAN fallback), status widget
                              (thin tool layer)      (Hono REST: feed loading,
                                                      indexes, rules)
 ```
@@ -24,7 +24,7 @@ All tools are read-only and each makes one API call (parameters: see the README)
 
 | Tool | What it answers |
 |---|---|
-| `find_stations` | Which station is this, and which are near a place. The only tool that searches names; returns ids. Places are geocoded with the TML hub's `/motis/geocode`. |
+| `find_stations` | Which station is this, and which are near a point or a named station. The only tool that searches names; returns ids. |
 | `get_lines` | The lines and their ends; with a line, its ordered stations. |
 | `get_departures` | Next departures from a station, always labelled timetable, never live. |
 | `get_line_schedule` | A line's timetable for a day. |
@@ -64,13 +64,11 @@ The same workflow runs a **news check** (`services/news.ts`): the operator annou
 
 ## Journey planner
 
-`GET /plan?from=&to=&date=&after=&maxTransfers=&maxWalk=&limit=` and `GET /plan-many?from=&to=&to=…` (1 to 12 destinations). Code: `services/planner/`, `routes/plan.ts`. Each end is a station id or name, `lat,lon`, or a place name (`services/places.ts`). Answers carry `realtime: false`, `source: "timetable"` and `feed`.
+`GET /plan?from=&to=&date=&after=&maxTransfers=&maxWalk=&limit=` and `GET /plan-many?from=&to=&to=…` (1 to 12 destinations). Code: `services/planner/`, `routes/plan.ts`. Each end is a station id or name, or `lat,lon` (`services/places.ts`). Answers carry `realtime: false`, `source: "timetable"` and `feed`.
 
-- A station's name (case, accents and punctuation aside), or a half of a double name that only one station has, is that station, here and in `/stations?near=`: the geocoder is not asked, so no `otherPlaces` are given. It may be wrapped in "estação [de/da/do]", "metro [de/da/do]" or "estação de metro" before it, or "metro", "station" or "metro station" after it. Partial and shared names are geocoded. A station named like a town wins over the town.
-- A part after a comma says where a place is, and is not part of its name, when it is "Porto", "Portugal", a municipality of the metro, or an area of some geocoder answer. It chooses between places of one name; `partialMatch` is set if the answer is not there. With only "Porto"/"Portugal" the geocoder is sent the name alone. A final "Porto" without a comma counts the same only where the name does not need it (not "Universidade do Porto"). A station's name with "Porto" is the station; with a municipality, it is if geocoder answers beside the station lie there.
-- Coordinates may also be written with spaces, `;` or `/`, brackets, degree signs, N/S/E/W or decimal commas. Other text made only of numbers and punctuation (postcodes too), or holding two precise numbers, is `INVALID_REQUEST` and is never sent to the geocoder.
-- A town outside the metro's surroundings (e.g. "Espinho") is not found, unless something inside them has exactly that name.
-- Geocoder answers are re-ranked (`placeFit`): a settlement named by the query first (by the geocoder's `category`), so a bare town name is the town when the geocoder returns it; then exact names, whole words, and words only begun, shorter names first. Short of the exact name, a place in the given municipality or parish comes first. Ties keep the geocoder's order.
+- A station's name (case, accents and punctuation aside), or a half of a double name, is that station, here and in `/stations?near=`. It may be wrapped in "estação [de/da/do]", "metro [de/da/do]" or "estação de metro" before it, or "metro", "station" or "metro station" after it. A station's name with ", Porto" or ", Portugal" (or a final "Porto" the name does not need) is the station. A name more than one station has is `STATION_AMBIGUOUS`, with the candidates.
+- Coordinates may also be written with spaces, `;` or `/`, brackets, degree signs, N/S/E/W or decimal commas.
+- Anything else (partial names, addresses, other places) is `PLACE_NOT_FOUND`: there is no place search.
 - RAPTOR over the timetable of the date, the day before (trains past midnight) and the day after. No realtime.
 - Options are those no other beats on leaving later, arriving earlier and changing less.
 - Walking is 1.2 m/s over 1.3 × the straight line: up to `maxWalk` (800 m) at either end, up to 400 m between stations. Walking all the way is offered when the ends are within `maxWalk`, and trains slower than that are not.

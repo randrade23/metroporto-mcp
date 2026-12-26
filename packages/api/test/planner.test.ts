@@ -144,23 +144,17 @@ describe("GET /plan", () => {
     expect((await get("/plan?from=T1")).body.error.code).toBe("INVALID_REQUEST");
   });
 
-  it("searches places by name", async () => {
-    const hit = (name: string, lat: number) => ({ name, lat, lon: -8.7, areas: [{ name: "Porto", default: true }] });
-    const get = api({ geocoder: (text) => (text === "Praça" ? [hit("Praça", 41.148), hit("Praça Nova", 41.16)] : []) });
-    const { body } = await get(at(encodeURIComponent("Praça"), "T4", "&limit=1"));
-    expect(body.from).toMatchObject({ type: "place", source: "geocoder", name: "Praça", area: "Porto", latitude: 41.148 });
-    expect(body.otherPlaces.from).toMatchObject([{ name: "Praça Nova" }]);
-    expect(legs(body.itineraries[0])[0]).toBe("walk 289m");
-    expect((await get(at("nowhere", "T4"))).body.error.code).toBe("PLACE_NOT_FOUND");
-  });
-
-  it("reports a geocoder that fails or hangs, without failing the other destinations", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const get = api({ geocoder: (text) => (text === "slow" ? new DOMException("late", "TimeoutError") : new Error("down")) });
-    expect((await get(at("broken", "T4"))).status).toBe(502);
-    expect((await get(at("W1", "slow"))).status).toBe(504);
-    const { body } = await get("/plan-many?from=W1&to=broken&to=slow&to=T4&date=2026-12-21&after=07:55");
-    expect(body.results.map((r: Json) => r.error?.code ?? "ok")).toEqual(["UPSTREAM_ERROR", "UPSTREAM_TIMEOUT", "ok"]);
+  it("refuses other text, asking nobody and without failing the other destinations", async () => {
+    const requests: string[] = [];
+    const get = api({ requests });
+    const unknown = await get(at("Largo%20Secreto", "T4"));
+    expect(unknown.status).toBe(404);
+    expect(unknown.body.error.message).toContain('a station id or "lat,lon"');
+    expect(unknown.text).not.toContain("Secreto");
+    const { body } = await get("/plan-many?from=W1&to=Largo%20Secreto&to=T4&to=station%20e1&date=2026-12-21&after=07:55");
+    expect(body.results.map((r: Json) => r.error?.code ?? "ok")).toEqual(["PLACE_NOT_FOUND", "ok", "ok"]);
+    await get(at("41.148,-8.7", "station%20t4"));
+    expect(requests).toEqual([]);
   });
 
   it("starts from now when the date is today and no time is given", async () => {

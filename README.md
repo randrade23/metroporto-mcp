@@ -2,7 +2,7 @@
 
 An unofficial MCP server for **Metro do Porto**. It answers questions like these:
 
-- which station is this, and which stations are near a place
+- which station is this, and which stations are near a point
 - when the next trains leave a station, and what a line's timetable is
 - how to get from A to B on the Metro, and what it costs
 - whether a line is reported as running normally
@@ -103,7 +103,7 @@ All are read-only. Each makes one API call.
 
 | Tool | Parameters | What it does |
 |---|---|---|
-| `find_stations` | `query?`, `near?`, `radius?` (50-5000 m, default 1000), `limit?` (1-50, default 10) | Stations by name or id, and/or near `lat,lon`, a station name or a place: ids, zone, lines, directions. |
+| `find_stations` | `query?`, `near?`, `radius?` (50-5000 m, default 1000), `limit?` (1-50, default 10) | Stations by name or id, and/or near `lat,lon`, a station id or an exact station name: ids, zone, lines, directions. |
 | `get_lines` | `line?`, `date?` | All lines with their ends and headsigns; with `line`, its stations in order. |
 | `get_departures` | `station`, `date?`, `after?`, `line?`, `direction?` (0/1), `to?` (station id), `limit?` (1-100, default 20) | Next departures from a station, and the day's first and last trains; with `to`, only trains that go on there, with the arrival. |
 | `get_line_schedule` | `line`, `date?`, `direction?`, `station?` | A line's departure times for one day. |
@@ -113,7 +113,8 @@ All are read-only. Each makes one API call.
 | `get_fare` | `from`, `to` (station ids) | The Andante zone fare; `ambiguous: true` when the feed lists more than one. |
 | `get_line_status` | none | The operator's hand-written status per line: `ok`, `notice` or `unknown`. |
 
-- Station ids are digits (`5726` = Trindade); only `find_stations` searches by part of a name. `plan_trip`, `plan_trips` and `find_stations`' `near` also take an exact station name, `lat,lon` or a place. Lines are letters (`A`, `Bx`).
+- Station ids are digits (`5726` = Trindade); only `find_stations` searches by part of a name. `plan_trip`, `plan_trips` and `find_stations`' `near` also take an exact station name or `lat,lon`. Lines are letters (`A`, `Bx`).
+- Addresses and other place names are not looked up (`PLACE_NOT_FOUND`): resolve them yourself and pass coordinates. A name more than one station has is `STATION_AMBIGUOUS`, with the candidates.
 - `date` is `YYYY-MM-DD`, `today` or `tomorrow`; `after` is `HH:mm`. Both are Portugal local time. Without `after`, today starts now and any other date at 04:00; `after=00:00` also shows the night trains of the evening before.
 - `TIMETABLE_NOT_PUBLISHED` means no timetable is published for that date, `TIMETABLE_UNAVAILABLE` that it could not be fetched. Neither means there is no service.
 - `notices`, `uncertain` and special dates: see [below](#service-notices-and-special-dates).
@@ -131,14 +132,13 @@ The operator announces some special days (e.g. closing early on 24 December) onl
 
 - **Timetable, stations, lines, fares**: the operator's GTFS zip, found through its web page, with the Porto open-data portal as a fallback. A date no feed covers is an error, never an empty list. Stations, lines and fares keep answering after the timetable expires.
 - **Line status**: the hand-written widget on the operator's home page.
-- **Place names**: the TML hub's geocoder. It gets the place text only; `lat,lon` and exact station names never leave the API.
 
 Details and known quirks: [docs/data-sources.md](docs/data-sources.md).
 
 ## REST API
 
 ```
-GET /stations?query=&near=lat,lon|place&radius=&limit=
+GET /stations?query=&near=lat,lon|station&radius=&limit=
 GET /stations/:id
 GET /lines?date=&compact=1                    (compact: no station lists)
 GET /lines/:line?date=                        (Bx and Bexp both work)

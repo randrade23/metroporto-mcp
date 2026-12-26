@@ -39,15 +39,14 @@ const AFTER =
   'Only from this time on, "HH:mm" (Portugal time). Default: now if the date is today, else 04:00 (before the first train). ' +
   '"00:00" also shows the night trains of the evening before.';
 const PLACE =
-  'Station id from find_stations ("5726"), an exact station name ("Santo Ovídio"), "lat,lon", or a place/address in the Porto area. ' +
-  "A partial station name goes to the place search: check the place in the answer.";
+  'Station id from find_stations ("5726"), an exact station name ("Santo Ovídio") or "lat,lon"; no addresses, other place ' +
+  "names or partial station names.";
 const TIMES = "Times are from the timetable, in Portugal local time, never live.";
 const UNPUBLISHED =
   "Error TIMETABLE_NOT_PUBLISHED: no timetable is published for that date. Error TIMETABLE_UNAVAILABLE: it could not be fetched " +
   "right now; try later. Neither means there is no service: say it is unknown.";
 const NOTICES = "notices: the operator's announcements (e.g. closing early): tell the user; they override the usual timetable.";
 const UNCERTAIN = "uncertain: true: this train or call may not happen; say so.";
-const PARTIAL = "partialMatch: true on a place: it only partly matches the text; check it is what the user meant and tell them.";
 
 const readOnly = { readOnlyHint: true, openWorldHint: true } as const;
 
@@ -58,7 +57,7 @@ const date = z.string().optional().describe(DATE);
 const after = z.string().optional().describe(AFTER);
 const direction = z.number().int().min(0).max(1).optional().describe("0 or 1, as get_lines lists them. Default both.");
 const maxTransfers = z.number().int().min(0).max(3).optional().describe("Most changes of train (default 2; 0 = direct only).");
-const maxWalk = z.number().int().min(0).max(2000).optional().describe("Most metres (straight line) to walk to or from a station for a place (default 800).");
+const maxWalk = z.number().int().min(0).max(2000).optional().describe("Most metres (straight line) to walk to or from a station for \"lat,lon\" (default 800).");
 
 export const registerTools: RegisterTools = (register, api) => {
   register(
@@ -66,13 +65,18 @@ export const registerTools: RegisterTools = (register, api) => {
     {
       title: "Find Metro do Porto stations",
       description:
-        "The ONLY tool that searches station names by part (query). Finds stations by name and/or near a place, and returns their ids " +
-        "for the other tools, " +
-        "with zone, lines and directions. Give query, near, or both. " +
-        PARTIAL,
+        "The ONLY tool that searches station names by part (query). Finds stations by name and/or near a point or a named station, and returns " +
+        "their ids for the other tools, " +
+        "with zone, lines and directions. Give query, near, or both.",
       inputSchema: {
         query: z.string().optional().describe('Station name or part of it, accents and case ignored, e.g. "sao bento".'),
-        near: z.string().optional().describe('"lat,lon" (e.g. "41.1496,-8.6109") or a place/address; nearest stations first, with distanceM. An exact station name is that station (place.source "station", place.stationId, listed first).'),
+        near: z
+          .string()
+          .optional()
+          .describe(
+            '"lat,lon" (e.g. "41.1496,-8.6109"), a station id or an exact station name (no addresses or other place names); nearest stations ' +
+              'first, with distanceM. A named station is listed first (place.source "station", place.stationId).',
+          ),
         radius: z.number().int().min(50).max(5000).optional().describe("Metres around near (default 1000)."),
         limit: z.number().int().min(1).max(50).optional().describe("Max results (default 10)."),
       },
@@ -186,8 +190,7 @@ export const registerTools: RegisterTools = (register, api) => {
         NOTICES +
         " " +
         UNCERTAIN +
-        " " +
-        PARTIAL +
+
         " " +
         TIMES +
         " " +
@@ -218,8 +221,7 @@ export const registerTools: RegisterTools = (register, api) => {
         NOTICES +
         " " +
         UNCERTAIN +
-        " " +
-        PARTIAL +
+
         " " +
         TIMES +
         " " +

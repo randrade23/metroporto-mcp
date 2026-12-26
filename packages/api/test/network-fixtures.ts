@@ -1,4 +1,4 @@
-/** A small hand-written network, a fake geocoder and a fake status page. Nothing here reaches the network. */
+/** A small hand-written network, and a fake status page. Nothing here reaches the network. */
 import { vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { feedZip, NOW, standard } from "./helpers.js";
@@ -67,11 +67,7 @@ export const FEED = feedZip({
   },
 });
 
-export const GEOCODER = "https://go.tmlmobilidade.pt/hub/api/v1/motis/geocode";
 export const STATUS_PAGE = "https://www.metrodoporto.pt/";
-
-export const hit = (name: string, lat: number, lon: number, area?: string) => ({ name, lat, lon, areas: area ? [{ name: area, default: true }] : [] });
-export const geocoded = (...data: ReturnType<typeof hit>[]) => JSON.stringify({ data, error: null, status_code: "200" });
 
 export const ICONS: Record<string, string> = { A: "lina_a-01_1_38_38.png", B: "linha_b-01_1_38_38.png", D: "lina_d-01_1_38_38.png" };
 
@@ -111,7 +107,7 @@ export function fakeFetch(routes: Record<string, Reply>) {
   return { routes, requests, fetch: fetchImpl };
 }
 
-/** The app over the fixture feed, with the geocoder and status page stubbed as the global `fetch`. */
+/** The app over the fixture feed, with the status page stubbed as the global `fetch`. */
 export function testApp(routes: Record<string, Reply> = {}, feed: Uint8Array = FEED, now: () => number = () => NOW) {
   const web = fakeFetch(routes);
   vi.stubGlobal("fetch", web.fetch);

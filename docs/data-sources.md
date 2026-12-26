@@ -2,7 +2,7 @@
 
 Facts below were checked on **2026-12-21**. Re-check them before relying on them: feeds and pages change.
 
-The GTFS, portal and fare facts were **re-verified on 2026-12-21** against fresh downloads while building the feed layer (`METRO_LIVE=1` test and `pnpm feed-check`). The line-status widget, realtime, licence, network-change and geocoding sections were not re-checked then.
+The GTFS, portal and fare facts were **re-verified on 2026-12-21** against fresh downloads while building the feed layer (`METRO_LIVE=1` test and `pnpm feed-check`). The line-status widget, realtime, licence, network-change sections were not re-checked then.
 
 ## Summary
 
@@ -137,7 +137,3 @@ Neither source states a licence, and the operator's site says all rights reserve
 ## Network changes
 
 Linha Rosa (São Bento – Casa da Música) was announced to open by March 2027, so lines and stations must never be hard-coded.
-
-## Geocoding
-
-For place names, the TML hub's `/motis/geocode` works for Porto (see the `unir-mcp` repository). Answers are kept to the rectangle around the stations plus 0.05° (about 5 km), and re-ranked as `unir-mcp` does (`services/places.ts`). The geocoder is sent the place text, a result count and a bias towards the middle of the stations.
