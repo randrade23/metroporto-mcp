@@ -176,7 +176,7 @@ describe("outages", () => {
 
   it("says which source was unavailable when the date is not covered", async () => {
     const f = standard(current);
-    await expect(f.store().forDate("2027-01-04")).rejects.toMatchObject({ code: "TIMETABLE_NOT_PUBLISHED", details: { sourcesUnavailable: ["portal"] } });
+    await expect(f.store().forDate("2027-02-01")).rejects.toMatchObject({ code: "TIMETABLE_NOT_PUBLISHED", details: { sourcesUnavailable: ["portal"] } });
   });
 
   it("is unavailable when nothing can be loaded", async () => {
@@ -383,10 +383,10 @@ describe("serving while refreshing", () => {
     await h.store.forDate("2026-12-21");
     await h.store.refresh({ portal: true });
     h.hung.add(PAGE_URL);
-    expect(await settled(h.store.forDate("2027-01-04").catch(() => {}))).toBe(true);
+    expect(await settled(h.store.forDate("2027-02-01").catch(() => {}))).toBe(true);
     expect(h.waiting).toEqual([]);
     later(f);
-    const call = h.store.forDate("2027-01-04");
+    const call = h.store.forDate("2027-02-01");
     const outcome = expect(call).rejects.toMatchObject({ code: "TIMETABLE_NOT_PUBLISHED" });
     expect(await settled(call)).toBe(false);
     h.release();

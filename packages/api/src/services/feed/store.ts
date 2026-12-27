@@ -20,6 +20,9 @@ const PORTAL_TRIES = 3;
 /** Feeds no source serves any more that are still kept for the dates only they cover. */
 const MAX_RETIRED = 2;
 
+/** How long after its end a timetable may stand in for a missing one: older than that, no times are better. */
+export const STAND_IN_DAYS = 31;
+
 const SOURCE_RANK: Record<FeedSource, number> = { operator: 2, extra: 1, portal: 0 };
 
 export interface FeedStoreOptions {
@@ -126,6 +129,7 @@ export class FeedStore {
 
   /**
    * The timetable for one service date.
+   * When no timetable covers it, the last one stands in, marked `confirmed: false` (see `standIn`).
    * Never returns an empty day. When nothing answers it throws AppError 422 TIMETABLE_NOT_PUBLISHED if the operator
    * was read and no source that could cover the date failed, else AppError 503 TIMETABLE_UNAVAILABLE: we do not know.
    */
@@ -155,6 +159,35 @@ export class FeedStore {
     return { date, timetable: e.timetable, feed: this.meta(e) };
   }
 
+  /**
+   * For a date no loaded feed covers: the last timetable that ended before it, as it ran on a like day, marked
+   * `confirmed: false`. The owner's choice over showing no times when an operator is late with the next one. A feed that
+   * covers the date always wins, so this ends by itself. Null more than STAND_IN_DAYS after its end. Never fetches.
+   */
+  standIn(date: IsoDate): FeedForDate | null {
+    const e = this.lastBefore(date);
+    if (!e || e.timetable.servicesOn(date).size === 0) return null;
+    return { date, timetable: e.timetable, feed: { ...this.meta(e), confirmed: false } };
+  }
+
+  private lastBefore(date: IsoDate): Entry | undefined {
+    if (this.pick(date)) return undefined;
+    const ended = this.entries.filter((e) => e.timetable.validUntil < date && date <= addDays(e.timetable.validUntil, STAND_IN_DAYS));
+    return this.unreplaced(ended).sort((a, b) => cmp(b.timetable.validUntil, a.timetable.validUntil) || this.newer(b, a))[0];
+  }
+
+  /** Whether a feed stands in for any date from yesterday on. */
+  private standsIn(e: Entry): boolean {
+    const from = addDays(lisbonNow(this.now()).date, -1);
+    for (let i = 0; i <= STAND_IN_DAYS; i++) if (this.lastBefore(addDays(from, i)) === e) return true;
+    return false;
+  }
+
+  /** Every source has answered or failed at least once, so a missing timetable is not just one not looked for yet. */
+  private allAsked(): boolean {
+    return this.names().every((n) => this.sources[n].checkedAt !== null || this.sources[n].failures > 0);
+  }
+
   /** Everything loaded, newest first. Never fetches. */
   loaded(): LoadedFeed[] {
     return [...this.entries].sort((a, b) => this.newer(b, a)).map((e) => ({ timetable: e.timetable, feed: this.meta(e) }));
@@ -178,18 +211,24 @@ export class FeedStore {
     });
   }
 
+  private names(): FeedSource[] {
+    return ["operator", ...(this.extraUrls.length ? (["extra"] as const) : []), "portal"];
+  }
+
   /** What answers for `date`: at once if something loaded does, else after the refreshes that are due. */
   private async prepare(date: IsoDate): Promise<FeedForDate | null> {
     // Taken before refreshing, so that a refresh finishing (and pruning) cannot take it away from this call.
     const held = this.peek(date);
     const refresh = this.refreshFor(date);
-    if (held) {
+    // While the last timetable stands in, a covering one is looked for in the background once all sources were asked.
+    const ready = held ?? (this.allAsked() ? this.standIn(date) : null);
+    if (ready) {
       // `load` failures are recorded and logged per source; this is for anything else.
       refresh.catch((err: unknown) => logFeedError("refresh", err));
-      return held;
+      return ready;
     }
     await refresh;
-    return this.peek(date);
+    return this.peek(date) ?? this.standIn(date);
   }
 
   private async refreshFor(date: IsoDate): Promise<void> {
@@ -240,9 +279,12 @@ export class FeedStore {
   }
 
   private pick(date: IsoDate): Entry | undefined {
-    const covering = this.entries.filter((e) => e.timetable.covers(date));
-    const replaced = (e: Entry) => !this.isCurrent(e) && covering.some((c) => c.source === e.source && this.isCurrent(c));
-    return covering.filter((e) => !replaced(e)).sort((a, b) => this.newer(b, a))[0];
+    return this.unreplaced(this.entries.filter((e) => e.timetable.covers(date))).sort((a, b) => this.newer(b, a))[0];
+  }
+
+  /** Without the files a source has replaced, where its current one is among them too. */
+  private unreplaced(entries: Entry[]): Entry[] {
+    return entries.filter((e) => this.isCurrent(e) || !entries.some((c) => c.source === e.source && this.isCurrent(c)));
   }
 
   private meta(e: Entry): FeedMeta {
@@ -413,7 +455,7 @@ export class FeedStore {
     if (!this.disk || Object.values(this.sources).filter((s) => s.inflight).length > 1) return;
     const today = lisbonNow(this.now()).date;
     const feeds: SavedFeed[] = this.entries
-      .filter((e) => (e.source === "operator" && this.isCurrent(e)) || e.timetable.validUntil >= today)
+      .filter((e) => (e.source === "operator" && this.isCurrent(e)) || e.timetable.validUntil >= today || this.standsIn(e))
       .map((e) => {
         const seen = [...this.sources[e.source].seen].reverse().find(([, v]) => v.digest === e.digest);
         return {
@@ -438,7 +480,7 @@ export class FeedStore {
     return next;
   }
 
-  /** Drops replaced feeds that no longer answer for any date from yesterday on. */
+  /** Drops replaced feeds that no longer answer, or stand in, for any date from yesterday on. */
   private prune(): void {
     // Another source mid-load has not settled its `current` yet; the last one to finish prunes.
     if (Object.values(this.sources).filter((s) => s.inflight).length > 1) return;
@@ -446,7 +488,7 @@ export class FeedStore {
     const needed = (e: Entry) => {
       let d = e.timetable.validFrom > from ? e.timetable.validFrom : from;
       for (let i = 0; i < 400 && d <= e.timetable.validUntil; i++, d = addDays(d, 1)) if (this.pick(d) === e) return true;
-      return false;
+      return this.standsIn(e);
     };
     const retired = this.entries.filter((e) => !this.isCurrent(e));
     const keep = new Set(

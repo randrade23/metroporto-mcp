@@ -46,7 +46,8 @@ const TIMES = "Times are from the timetable, in Portugal local time, never live.
 const UNPUBLISHED =
   "Error TIMETABLE_NOT_PUBLISHED: no timetable is published for that date. Error TIMETABLE_UNAVAILABLE: it could not be fetched " +
   "right now; try later. Neither means there is no service: say it is unknown.";
-const NOTICES = "notices: the operator's announcements (e.g. closing early): tell the user; they override the usual timetable.";
+const NOTICES = "notices: the operator's announcements (e.g. closing early): tell the user; they override the usual timetable. " +
+  "feed.confirmed: false: times from an ended timetable, not confirmed for this date; say so.";
 const UNCERTAIN = "uncertain: true: this train or call may not happen; say so.";
 
 const readOnly = { readOnlyHint: true, openWorldHint: true } as const;

@@ -39,7 +39,8 @@ export function createServer(api: ApiClient, options: ServerOptions = {}): McpSe
         "place names. Lines are " +
         "letters (\"A\", \"D\", \"Bx\"). There is no realtime data: every time is a timetable time in Portugal local time, never " +
         "live. Answers may carry notices (the operator's announcements, e.g. early closing on a holiday): they override what the " +
-        "usual timetable would suggest, so tell the user. TIMETABLE_NOT_PUBLISHED (none published for that date) and " +
+        "usual timetable would suggest, so tell the user. feed.confirmed: false means the last timetable has ended and stands in for one not published yet: say the times are not " +
+        "confirmed. TIMETABLE_NOT_PUBLISHED (none published for that date) and " +
         "TIMETABLE_UNAVAILABLE (could not be fetched, try later) do not mean there is no service.",
     },
   );

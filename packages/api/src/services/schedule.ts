@@ -14,7 +14,13 @@ import { type FeedForDate, type FeedMeta, type FeedStore, formatServiceTime, typ
 export const TIMETABLE_ONLY = { realtime: false, source: "timetable" } as const;
 
 /** Which timetable an answer rests on. */
-export const feedRef = ({ source, validFrom, validUntil }: FeedMeta) => ({ source, validFrom, validUntil });
+export const feedRef = ({ source, validFrom, validUntil, confirmed }: FeedMeta) => ({
+  source,
+  validFrom,
+  validUntil,
+  // The timetable ended before the date asked for: the operator has not confirmed these times.
+  ...(confirmed === false ? { confirmed } : {}),
+});
 
 export const stationRef = (t: Timetable, id: string) => ({ id, name: t.station(id)?.name ?? id });
 
@@ -77,13 +83,14 @@ export function notRunningReason(t: Timetable, lineId: string, date: string) {
 }
 
 export async function lineSchedule(feeds: FeedStore, lineInput: string, date: string, opts: { direction?: 0 | 1; station?: string; now: number }) {
-  const { timetable: t, feed } = await feeds.forDate(date);
+  const day = await feeds.forDate(date);
+  const { timetable: t, feed } = day;
   const line = requireLine(lineInput, t);
   const station = opts.station === undefined ? undefined : requireStation(opts.station, t);
   if (station && !lineAtStation(t, line.id, station.id)) throw lineNotAtStation(line, station);
 
   const running = t.tripsOn(date).filter((x) => x.lineId === line.id);
-  const head = { line: { id: line.id, color: line.color }, date, serviceDate: date, ...TIMETABLE_ONLY, feed: feedRef(feed), ...noticeField([date], opts.now) };
+  const head = { line: { id: line.id, color: line.color }, date, serviceDate: date, ...TIMETABLE_ONLY, feed: feedRef(feed), ...noticeField([date], opts.now, [day]) };
   if (!running.length) return { ...head, runs: false, ...notRunningReason(t, line.id, date), directions: [] };
 
   const directions = ([0, 1] as const)

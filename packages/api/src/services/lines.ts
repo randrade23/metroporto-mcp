@@ -3,6 +3,8 @@ import type { FeedStore, IsoDate, Line, LoadedFeed, Pattern, Timetable } from ".
 import { noticeField } from "./notices.js";
 import { feedRef, requireLine, TIMETABLE_ONLY } from "./schedule.js";
 
+type Dated = LoadedFeed & { date: IsoDate };
+
 export interface LineView {
   /** Short name, e.g. "Bx". */
   id: string;
@@ -10,7 +12,7 @@ export interface LineView {
   name: string;
   color: string | null;
   textColor: string | null;
-  /** Null when no timetable covers the date. Service date: trips after midnight belong to the day they started. */
+  /** Null when no timetable answers for the date. Service date: trips after midnight belong to the day they started. */
   runsOnDate: boolean | null;
   tripsOnDate: number | null;
   directions: {
@@ -34,8 +36,8 @@ export function lineName(t: Timetable, patterns: readonly Pattern[]): string {
     .join(" – ");
 }
 
-function lineView(t: Timetable, line: Line, date: IsoDate): LineView {
-  const covered = t.covers(date);
+function lineView({ timetable: t, feed, date }: Dated, line: Line): LineView {
+  const covered = t.covers(date) || feed.confirmed === false;
   const patterns = t.patterns.filter((p) => p.lineId === line.id);
   const count = (p: Pattern) => p.trips.filter((trip) => t.runsOn(trip, date)).length;
   const directions = ([0, 1] as const).flatMap((direction) => {
@@ -76,21 +78,21 @@ export class LineService {
    * A date asked for must be published (422 otherwise). Without one the lines are still listed after the timetable
    * expires, with `runsOnDate` null.
    */
-  private async load(date: IsoDate | undefined): Promise<LoadedFeed & { date: IsoDate }> {
+  private async load(date: IsoDate | undefined): Promise<Dated> {
     if (date) return this.feeds.forDate(date);
     return { ...(await this.feeds.current()), date: lisbonNow(this.now()).date };
   }
 
   async list(date?: IsoDate, { compact = false } = {}) {
     const d = await this.load(date);
-    const lines = d.timetable.lines.map((l) => lineView(d.timetable, l, d.date));
-    return { ...TIMETABLE_ONLY, feed: feedRef(d.feed), date: d.date, ...noticeField([d.date], this.now()), lines: compact ? lines.map(summary) : lines };
+    const lines = d.timetable.lines.map((l) => lineView(d, l));
+    return { ...TIMETABLE_ONLY, feed: feedRef(d.feed), date: d.date, ...noticeField([d.date], this.now(), [d]), lines: compact ? lines.map(summary) : lines };
   }
 
   /** By short name or route id ("Bx" or "Bexp"), any case. */
   async get(id: string, date?: IsoDate) {
     const d = await this.load(date);
     const line = requireLine(id, d.timetable);
-    return { ...TIMETABLE_ONLY, feed: feedRef(d.feed), date: d.date, ...noticeField([d.date], this.now()), line: lineView(d.timetable, line, d.date) };
+    return { ...TIMETABLE_ONLY, feed: feedRef(d.feed), date: d.date, ...noticeField([d.date], this.now(), [d]), line: lineView(d, line) };
   }
 }

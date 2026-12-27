@@ -39,7 +39,8 @@ All tools are read-only and each makes one API call (parameters: see the README)
 - Each date is answered from the newest feed that covers it. "Newest" is the later, in order, of: the newest file timestamp inside the zip, the start of validity, the end of validity, the source (operator, then extra URL, then portal), the content hash. A file that a source has replaced loses to that source's current file on any date the current one covers, and is kept only for the dates nothing else covers.
 - A feed's validity is the range of its calendar (with added dates), narrowed by `feed_info.txt` when present.
 - A request a loaded feed can answer never waits for a source: due refreshes run in the background.
-- A date no feed covers returns an error, never an empty list: `TIMETABLE_NOT_PUBLISHED` when the operator was read and no source that could cover the date failed, else `TIMETABLE_UNAVAILABLE` (503), because we do not know. The portal lags the operator, so its failure only matters for dates before the operator's current file starts.
+- A date no feed covers is answered from the last timetable that ended before it, for up to 31 days after its end (`FeedStore.standIn`), marked `confirmed: false` and with a notice. The owner chose this over showing no times (27 December 2026). The day used is the latest same weekday (a Sunday for a national holiday) with the services most of the last eight weeks have (`services/feed/stand-in.ts`). The sources are asked first, and the daily feed check does not count these days.
+- Any other date no feed covers returns an error, never an empty list: `TIMETABLE_NOT_PUBLISHED` when the operator was read and no source that could cover the date failed, else `TIMETABLE_UNAVAILABLE` (503), because we do not know. The portal lags the operator, so its failure only matters for dates before the operator's current file starts.
 - With `METRO_DATA_DIR`, the held zips survive restarts (`services/feed/disk.ts`): validated like a download when loaded, ranked by the same rules, never fatal.
 - Tools take exact ids. Names are searched only in `find_stations`; the planner and `near` also resolve an exact station name (below).
 - Answers stay small enough for a model to read: `/lines?compact=1` leaves out station lists and `/lines/:line/schedule?compact=1` lists bare times.
@@ -94,7 +95,7 @@ The same workflow runs a **news check** (`services/news.ts`): the operator annou
 
 ## Open questions
 
-- The feed expires on 2026-12-31 and has no 2027 service yet.
+- The feed expires on 2026-12-31 and has no 2027 service yet. Until 31 January 2027 it stands in, unconfirmed.
 - The feed-check workflow fails once fewer than 7 days remain (from 2026-12-26 unless a 2027 feed is published).
 - No exceptions for 24 or 31 December in the feed: announced changes are service notices, added by hand. The daily check raises an alarm on an unreviewed news item about service; a person still adds the notice.
 - No licence on either source: ask for permission before a public launch.
