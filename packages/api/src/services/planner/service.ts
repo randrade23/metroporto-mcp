@@ -4,7 +4,7 @@ import { addDays, DAY_START, epochToLisbonIso, epochToLisbonTime, lisbonNow, lis
 import { type FeedForDate, type FeedMeta, type FeedStore, serviceDays, type Station, type Timetable } from "../feed/index.js";
 import { resolvePlace } from "../places.js";
 import { noticeField, type NoticeRef, noticesFor } from "../notices.js";
-import { feedRef, TIMETABLE_ONLY } from "../schedule.js";
+import { feedOver, feedRef, TIMETABLE_ONLY } from "../schedule.js";
 import { buildNetwork, type Network, type NetworkFeeds, walkMetres, walkSeconds, type WalkModel } from "./network.js";
 import type { Endpoint, SearchOptions } from "./raptor.js";
 import { type Option, search } from "./search.js";
@@ -174,6 +174,7 @@ interface Context {
   nextCovered: boolean;
   origin: Origin;
   current: Timetable;
+  day: FeedForDate;
   /** The timetables of the day before, the date itself and the day after, as far as there are any. */
   days: FeedForDate[];
 }
@@ -264,6 +265,7 @@ export class PlannerService {
       date: req.date,
       nextCovered: next !== null,
       current: days.current.timetable,
+      day: days.current,
       days: [days.previous, days.current, next].filter((d) => d !== null),
       origin: {
         ...TIMETABLE_ONLY,
@@ -374,7 +376,8 @@ function header(c: Context, outcomes: Outcome[]) {
     date: c.date,
     after: epochToLisbonIso(c.t0 * 1000),
     ...c.origin,
-    ...noticeField([...dates(c), ...ridden], c.now, c.days),
+    feed: feedRef(feedOver(c.day, [c.date, ...ridden], c.days)),
+    ...noticeField([...dates(c), ...ridden], c.now),
     assumptions: c.o,
   };
 }

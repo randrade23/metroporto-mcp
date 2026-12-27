@@ -22,6 +22,13 @@ export const feedRef = ({ source, validFrom, validUntil, confirmed }: FeedMeta) 
   ...(confirmed === false ? { confirmed } : {}),
 });
 
+/**
+ * The feed of an answer about several service dates: unconfirmed when it only stands in on any of them, such as a ride
+ * after midnight on its last day.
+ */
+export const feedOver = (current: FeedForDate, dates: readonly string[], days: readonly (FeedForDate | null | undefined)[]): FeedMeta =>
+  days.some((d) => d?.feed.confirmed === false && d.timetable === current.timetable && dates.includes(d.date)) ? { ...current.feed, confirmed: false } : current.feed;
+
 export const stationRef = (t: Timetable, id: string) => ({ id, name: t.station(id)?.name ?? id });
 
 export function departureInstant(serviceDate: string, seconds: number) {
@@ -83,14 +90,13 @@ export function notRunningReason(t: Timetable, lineId: string, date: string) {
 }
 
 export async function lineSchedule(feeds: FeedStore, lineInput: string, date: string, opts: { direction?: 0 | 1; station?: string; now: number }) {
-  const day = await feeds.forDate(date);
-  const { timetable: t, feed } = day;
+  const { timetable: t, feed } = await feeds.forDate(date);
   const line = requireLine(lineInput, t);
   const station = opts.station === undefined ? undefined : requireStation(opts.station, t);
   if (station && !lineAtStation(t, line.id, station.id)) throw lineNotAtStation(line, station);
 
   const running = t.tripsOn(date).filter((x) => x.lineId === line.id);
-  const head = { line: { id: line.id, color: line.color }, date, serviceDate: date, ...TIMETABLE_ONLY, feed: feedRef(feed), ...noticeField([date], opts.now, [day]) };
+  const head = { line: { id: line.id, color: line.color }, date, serviceDate: date, ...TIMETABLE_ONLY, feed: feedRef(feed), ...noticeField([date], opts.now) };
   if (!running.length) return { ...head, runs: false, ...notRunningReason(t, line.id, date), directions: [] };
 
   const directions = ([0, 1] as const)
