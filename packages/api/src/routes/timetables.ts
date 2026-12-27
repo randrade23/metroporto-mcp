@@ -34,7 +34,8 @@ export function timetableRoutes({ feeds, now }: RouteDeps) {
 
   routes.get("/lines/:line/schedule", zValidator("query", z.object({ date, direction, station: z.string().optional(), compact: z.enum(["0", "1"]).optional() }), validationHook), async (c) => {
     const q = c.req.valid("query");
-    const schedule = await lineSchedule(feeds, c.req.param("line"), dateParam(q.date, now()), { direction: q.direction, station: q.station });
+    const t = now();
+    const schedule = await lineSchedule(feeds, c.req.param("line"), dateParam(q.date, t), { direction: q.direction, station: q.station, now: t });
     return c.json(q.compact === "1" ? compactSchedule(schedule) : schedule);
   });
 

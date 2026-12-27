@@ -1,9 +1,13 @@
 /**
- * Service notices: rules that correct the timetable for dates the operator has announced as special. A rule only ever
- * REMOVES trips or marks calls as uncertain, never adds or moves one, so it stays harmless if the feed is later fixed.
+ * Service notices, of two kinds (one notice can be both):
+ * - `period`: anything announced from one instant to another (a strike, a closure). Answers about a service day it
+ *   touches carry the text, until it ends: then it disappears by itself. The same shape in every operator's server.
+ * - `rules`: corrections of the timetable for dates announced as special. A rule only ever REMOVES trips or marks calls
+ *   as uncertain, never adds or moves one, so it stays harmless if the feed is later fixed.
  *
  * The rules are applied in `Timetable.runsOn`, which every answer goes through.
  */
+import { addDays, DAY_START, isLisbonDateTime, lisbonToEpoch, serviceDayStart } from "../lib/time.js";
 import { NOTICES } from "./notices-data.js";
 import type { IsoDate, Trip } from "./feed/types.js";
 
@@ -26,13 +30,25 @@ export interface NoticeRule {
   };
 }
 
+/** Lisbon wall-clock times, "YYYY-MM-DDTHH:mm": from `from` up to, not including, `until`. */
+export interface NoticePeriod {
+  from: string;
+  until: string;
+  /** Calls inside the period may not happen: marks them uncertain. Leave it out to only inform. */
+  uncertain?: true;
+  /** Only these line ids are marked uncertain; all of them without it. */
+  lines?: readonly string[];
+}
+
 export interface Notice {
   id: string;
   sourceUrl: string;
   publishedAt: IsoDate;
   /** Portuguese, in our own words. */
   text: string;
-  rules: readonly NoticeRule[];
+  /** At least one of the two. */
+  period?: NoticePeriod;
+  rules?: readonly NoticeRule[];
 }
 
 /** What answers carry. */
@@ -56,14 +72,21 @@ export function validateNotices(list: readonly Notice[]): void {
     for (const [k, v] of Object.entries(o)) check(typeof v === "string" && TIME.test(v), `${where}.${k} is not HH:mm`);
   };
   for (const n of list) {
-    keys(n, ["id", "sourceUrl", "publishedAt", "text", "rules"], n.id);
+    keys(n, ["id", "sourceUrl", "publishedAt", "text", "period", "rules"], n.id);
     check(n.id && !ids.has(n.id), `missing or repeated id "${n.id}"`);
     ids.add(n.id);
     check(URL.canParse(n.sourceUrl) && n.sourceUrl.startsWith("https://"), `${n.id}: sourceUrl`);
     check(isDate(n.publishedAt), `${n.id}: publishedAt`);
     check(n.text.trim(), `${n.id}: text`);
-    check(n.rules.length, `${n.id}: no rules`);
-    for (const { serviceDate, stations, uncertain, ...bounds } of n.rules) {
+    check(n.period || n.rules?.length, `${n.id}: neither a period nor rules`);
+    if (n.period) {
+      const { from, until, uncertain, lines } = n.period;
+      keys(n.period, ["from", "until", "uncertain", "lines"], `${n.id} period`);
+      check(isLisbonDateTime(from) && isLisbonDateTime(until) && from < until, `${n.id}: period`);
+      check(uncertain === undefined || uncertain === true, `${n.id}: period.uncertain`);
+      check(lines === undefined || (uncertain && lines.length), `${n.id}: period.lines`);
+    }
+    for (const { serviceDate, stations, uncertain, ...bounds } of n.rules ?? []) {
       const where = `${n.id} ${serviceDate}`;
       check(isDate(serviceDate), `${where}: serviceDate`);
       keys(bounds, ["firstStart", "lastStart"], where);
@@ -81,7 +104,33 @@ export function validateNotices(list: readonly Notice[]): void {
 validateNotices(NOTICES);
 
 const rulesByDate = new Map<IsoDate, NoticeRule[]>();
-for (const n of NOTICES) for (const r of n.rules) rulesByDate.set(r.serviceDate, [...(rulesByDate.get(r.serviceDate) ?? []), r]);
+for (const n of NOTICES) for (const r of n.rules ?? []) rulesByDate.set(r.serviceDate, [...(rulesByDate.get(r.serviceDate) ?? []), r]);
+
+const epoch = (local: string) => lisbonToEpoch(local.slice(0, 10), local.slice(11));
+const PERIODS = NOTICES.flatMap((n) => (n.period ? [{ notice: n, ...n.period, fromMs: epoch(n.period.from), untilMs: epoch(n.period.until) }] : []));
+
+/** Whether a period touches a service date, which goes from DAY_START to DAY_START. */
+const touches = (p: { fromMs: number; untilMs: number }, date: IsoDate) =>
+  p.fromMs < lisbonToEpoch(addDays(date, 1), DAY_START) && p.untilMs > lisbonToEpoch(date, DAY_START);
+
+interface UncertainWindow {
+  /** Seconds of the service date, as in the timetable. */
+  from: number;
+  until: number;
+  lines?: readonly string[];
+}
+const windows = new Map<IsoDate, UncertainWindow[]>();
+/** The uncertain periods in a service date's own time. Kept: every trip of the day asks. */
+function uncertainOn(date: IsoDate): UncertainWindow[] {
+  let found = windows.get(date);
+  if (!found) {
+    if (windows.size >= 64) windows.clear();
+    const day = serviceDayStart(date);
+    found = PERIODS.filter((p) => p.uncertain).map((p) => ({ from: (p.fromMs - day) / 1000, until: (p.untilMs - day) / 1000, lines: p.lines }));
+    windows.set(date, found);
+  }
+  return found;
+}
 
 /** Whether a notice cancels this trip on this service date. */
 export function isRemoved(trip: Trip, serviceDate: IsoDate): boolean {
@@ -96,6 +145,9 @@ export function isRemoved(trip: Trip, serviceDate: IsoDate): boolean {
   });
 }
 
+/** The words of the notice whose rules cancel trips on one of these service dates. */
+export const cancellation = (dates: readonly IsoDate[]): string => NOTICES.find((n) => n.rules?.some((r) => dates.includes(r.serviceDate)))?.text ?? "";
+
 /** The first call of a running trip that is uncertain: 0 for all of it, `stationIds.length` for none. */
 export function uncertainFrom(trip: Trip, serviceDate: IsoDate): number {
   let from = trip.stationIds.length;
@@ -108,6 +160,11 @@ export function uncertainFrom(trip: Trip, serviceDate: IsoDate): number {
       if (i >= 0 && i < from) from = i;
     }
   }
+  for (const p of uncertainOn(serviceDate)) {
+    if (p.lines && !p.lines.includes(trip.lineId)) continue;
+    const i = trip.departures.findIndex((t) => t >= p.from && t < p.until);
+    if (i >= 0 && i < from) from = i;
+  }
   return from;
 }
 
@@ -115,14 +172,15 @@ export function uncertainFrom(trip: Trip, serviceDate: IsoDate): number {
 export const uncertainFlag = (trip: Trip, serviceDate: IsoDate, index: number): { uncertain?: true } =>
   index >= uncertainFrom(trip, serviceDate) ? { uncertain: true } : {};
 
-/** The notices with a rule for any of these service dates. */
-export function noticesFor(dates: Iterable<IsoDate>): NoticeRef[] {
+/** The notices with a rule for any of these service dates, or a period that touches one and is not over at `now`. */
+export function noticesFor(dates: Iterable<IsoDate>, now: number): NoticeRef[] {
   const set = new Set(dates);
-  return NOTICES.filter((n) => n.rules.some((r) => set.has(r.serviceDate))).map(({ text, sourceUrl, publishedAt }) => ({ text, sourceUrl, publishedAt }));
+  const current = new Set(PERIODS.filter((p) => p.untilMs > now && [...set].some((d) => touches(p, d))).map((p) => p.notice));
+  return NOTICES.filter((n) => current.has(n) || n.rules?.some((r) => set.has(r.serviceDate))).map(({ text, sourceUrl, publishedAt }) => ({ text, sourceUrl, publishedAt }));
 }
 
 /** `{notices: [...]}` when there is one, else nothing: spread it into an answer. */
-export function noticeField(dates: Iterable<IsoDate>): { notices?: NoticeRef[] } {
-  const notices = noticesFor(dates);
+export function noticeField(dates: Iterable<IsoDate>, now: number): { notices?: NoticeRef[] } {
+  const notices = noticesFor(dates, now);
   return notices.length ? { notices } : {};
 }

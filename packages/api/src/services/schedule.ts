@@ -76,14 +76,14 @@ export function notRunningReason(t: Timetable, lineId: string, date: string) {
   return { reason: `Line ${lineId} is not scheduled on ${day} ${date}: ${why}.`, runsOnDays };
 }
 
-export async function lineSchedule(feeds: FeedStore, lineInput: string, date: string, opts: { direction?: 0 | 1; station?: string } = {}) {
+export async function lineSchedule(feeds: FeedStore, lineInput: string, date: string, opts: { direction?: 0 | 1; station?: string; now: number }) {
   const { timetable: t, feed } = await feeds.forDate(date);
   const line = requireLine(lineInput, t);
   const station = opts.station === undefined ? undefined : requireStation(opts.station, t);
   if (station && !lineAtStation(t, line.id, station.id)) throw lineNotAtStation(line, station);
 
   const running = t.tripsOn(date).filter((x) => x.lineId === line.id);
-  const head = { line: { id: line.id, color: line.color }, date, serviceDate: date, ...TIMETABLE_ONLY, feed: feedRef(feed), ...noticeField([date]) };
+  const head = { line: { id: line.id, color: line.color }, date, serviceDate: date, ...TIMETABLE_ONLY, feed: feedRef(feed), ...noticeField([date], opts.now) };
   if (!running.length) return { ...head, runs: false, ...notRunningReason(t, line.id, date), directions: [] };
 
   const directions = ([0, 1] as const)

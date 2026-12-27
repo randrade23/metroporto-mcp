@@ -2,7 +2,7 @@
 import { notFound } from "../lib/errors.js";
 import { addDays, epochToLisbonIso, lisbonNow } from "../lib/time.js";
 import { DAY_SECONDS, type FeedForDate, type FeedStore, type Trip } from "./feed/index.js";
-import { isRemoved, noticeField, noticesFor, uncertainFlag, uncertainFrom } from "./notices.js";
+import { cancellation, isRemoved, noticeField, noticesFor, uncertainFlag, uncertainFrom } from "./notices.js";
 import { departureInstant, feedIfPublished, feedRef, stationRef, TIMETABLE_ONLY } from "./schedule.js";
 
 /** How far ahead TRIP_NOT_RUNNING looks for the next date. */
@@ -41,8 +41,8 @@ export async function tripDetail(feeds: FeedStore, tripId: string, date: string,
       ...(day.timetable.servicesOn(date).has(asked.trip.serviceId) && isRemoved(asked.trip, date) ? [date] : []),
       ...(before.trip && before.day!.timetable.servicesOn(yesterday).has(before.trip.serviceId) && isRemoved(before.trip, yesterday) ? [yesterday] : []),
     ];
-    const notices = noticesFor([date, ...cancelled]);
-    const why = cancelled.length ? ` A service notice cancels it: ${noticesFor(cancelled)[0]!.text}` : "";
+    const notices = noticesFor([date, ...cancelled], opts.now);
+    const why = cancelled.length ? ` A service notice cancels it: ${cancellation(cancelled)}` : "";
     throw notFound("TRIP_NOT_RUNNING", `This trip does not run on ${date}.${why}`, {
       tripId,
       date,
@@ -75,7 +75,7 @@ export async function tripDetail(feeds: FeedStore, tripId: string, date: string,
     serviceDate: day.date,
     ...TIMETABLE_ONLY,
     feed: feedRef(day.feed),
-    ...noticeField([date, day.date]),
+    ...noticeField([date, day.date], opts.now),
     ...(uncertainFrom(trip, day.date) === 0 ? { uncertain: true } : {}),
     from: stationRef(t, trip.stationIds[0]!),
     to: stationRef(t, trip.stationIds.at(-1)!),
