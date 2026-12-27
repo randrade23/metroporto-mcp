@@ -7,10 +7,11 @@
 import { UpstreamError } from "../lib/errors.js";
 import { logFeedError } from "../lib/log.js";
 import { cmp } from "../lib/text.js";
-import { epochToLisbonIso } from "../lib/time.js";
+import { epochToLisbonIso, lisbonNow } from "../lib/time.js";
 import { safeGet } from "./feed/http.js";
 import type { FeedStore, Timetable } from "./feed/index.js";
 import { lineName } from "./lines.js";
+import { noticeField } from "./notices.js";
 import { feedRef } from "./schedule.js";
 import { nameParts } from "./stations.js";
 
@@ -240,6 +241,8 @@ export class StatusService {
       checkedAt: epochToLisbonIso(reading.at),
       sourceUrl: this.url,
       note: NOTE,
+      // The widget may not mention a strike or a closure announced for today.
+      ...noticeField([lisbonNow(this.now()).date], this.now()),
       ...(reading.reason ? { reason: reading.reason } : {}),
       lines,
       unmatched: unmatched.sort((x, y) => cmp(x.title, y.title) || cmp(x.text ?? "", y.text ?? "")),

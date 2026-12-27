@@ -243,6 +243,38 @@ describe("the Christmas notice", () => {
   });
 });
 
+describe("the New Year strikes", () => {
+  const at = "2026-12-28T12:00:00+00:00";
+  const [, total, partial] = NOTICES;
+
+  it("31 December and 1 January: every train may not run; the 30th and the 2nd are not marked", async () => {
+    const { get } = setup(at);
+    for (const date of ["2026-12-31", "2027-01-01"]) {
+      const { body } = await get(`/stations/5746/departures?date=${date}`);
+      expect(body.departures.length, date).toBeGreaterThan(0);
+      expect(flagged(body.departures), date).toEqual(ids(body.departures));
+      expect(body.notices.map((n: any) => n.text), date).toEqual([total!.text]);
+    }
+    const before = (await get("/stations/5746/departures?date=2026-12-30")).body;
+    expect(before).not.toHaveProperty("notices");
+    expect(flagged(before.departures)).toEqual([]);
+  });
+
+  it("2 to 8 January: the partial strike informs, and is gone from the 9th", async () => {
+    const { get } = setup(at);
+    for (const date of ["2027-01-04", "2027-01-08"]) {
+      const { body } = await get(`/stations/5746/departures?date=${date}`);
+      expect(body.notices.map((n: any) => n.text), date).toEqual([partial!.text]);
+      expect(flagged(body.departures), date).toEqual([]);
+    }
+    expect((await get("/stations/5746/departures?date=2027-01-11")).body).not.toHaveProperty("notices");
+  });
+
+  it("fits what a block shows", () => {
+    for (const n of NOTICES.slice(1)) expect(n.text.length, n.id).toBeLessThanOrEqual(500);
+  });
+});
+
 describe("first and last train", () => {
   it("to= gives only trains that go on there, with the arrival, and one first and one last", async () => {
     const { get } = setup();

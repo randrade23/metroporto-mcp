@@ -87,7 +87,24 @@ News items are at `/pages/630?news_id=N`, linked from the home page and the news
 
 The daily feed check raises an alarm (title and link) on a news item about service that nobody has reviewed; a person still reads it and adds the notice. A notice's `sourceUrl` marks its item as reviewed. An item that needs no notice goes in `scripts/reviewed-news.json` instead.
 
-To add one:
+Every notice needs an entry with a `period`, `rules`, or both. Use a `period` for anything that lasts from one moment to another (a strike, a closure, works); use `rules` when the announcement says which trips are cut. `period` takes the same `from` and `until` in cp-mcp, unir-mcp, metroporto-mcp and stcp-mcp (`uncertain` and `lines` only here and in stcp-mcp).
+
+```ts
+{
+  id: "greve-exemplo",
+  sourceUrl: "https://…",
+  publishedAt: "2026-12-18",
+  text: "Greve … das 04h00 de … às 04h00 de …",
+  period: { from: "2026-12-31T04:00", until: "2027-01-02T04:00", uncertain: true },
+}
+```
+
+- `from`, `until`: Lisbon wall-clock time. Answers about a service day (04:00 to 04:00) the period touches carry the notice, also when no timetable is published for that day. At `until` it expires: no answer shows it any more, and nothing has to be deployed to remove it.
+- `uncertain: true` (optional): calls inside the period are marked as ones that may not happen. Without it the notice only informs.
+- `lines` (optional, with `uncertain`): only these line ids are marked.
+- Keep `text` under 500 characters: transportai cuts longer ones.
+
+To add one with rules:
 
 1. Read the official page. Add an entry with a unique `id`, `sourceUrl`, `publishedAt` and a short Portuguese `text` **in your own words** (do not copy the page).
 2. Add one rule per affected service date. All times are `"HH:mm"` of that service date (`"24:30"` is 00:30 the next day), and "start" means a trip leaving its first station:

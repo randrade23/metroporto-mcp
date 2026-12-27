@@ -124,7 +124,7 @@ The MCP server's `get_departures` rows leave out `direction` and `realtime: fals
 
 ## Service notices and special dates
 
-The operator announces some special days (e.g. closing early on 24 December) only as news, not in the timetable feed. Those are listed by hand in `packages/api/src/services/notices-data.ts`; answers for those dates carry `notices`, cancelled trips are removed and doubtful ones marked `uncertain: true`. The daily feed check raises an alarm on a new announcement about service, but changes no answer: a person still adds the notice. See [how to add one](docs/data-sources.md#service-notices).
+Some special days (closing early on 24 December, a strike) are announced only as news, not in the timetable feed. Those are listed by hand in `packages/api/src/services/notices-data.ts`; answers for those dates carry `notices`, cancelled trips are removed and doubtful ones marked `uncertain: true`. A notice with a `period` disappears by itself when the period ends. When a date has no timetable, the error carries its notices too. The daily feed check raises an alarm on a new announcement about service, but changes no answer: a person still adds the notice. See [how to add one](docs/data-sources.md#service-notices).
 
 ## Trip planning
 

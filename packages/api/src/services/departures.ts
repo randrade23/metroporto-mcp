@@ -115,7 +115,7 @@ export async function departureBoard(feeds: FeedStore, stationId: string, date: 
   const left =
     departures.length || !direct
       ? undefined
-      : await nothingLeft(feeds, days.current, station.id, date, { line: line?.id, direction: opts.direction, to, asked });
+      : await nothingLeft(feeds, days.current, station.id, date, { line: line?.id, direction: opts.direction, to, asked, now: opts.now });
 
   const involved = [date, lastDay.date, ...departures.slice(0, limit).map((c) => c.serviceDate)];
   // A board from the small hours is also about the evening before, even when a notice left none of its trains.
@@ -131,7 +131,7 @@ export async function departureBoard(feeds: FeedStore, stationId: string, date: 
     ...TIMETABLE_ONLY,
     feed: feedRef(days.current.feed),
     ...(days.previous && days.previous.timetable !== t ? { previousFeed: feedRef(days.previous.feed) } : {}),
-    ...noticeField(involved),
+    ...noticeField(involved, opts.now),
     earlyDeparturesMayBeMissing: days.previous === null,
     departures: departures.slice(0, limit).map((c) => row(c, to)),
     truncated: departures.length > limit,
@@ -152,7 +152,7 @@ async function nothingLeft(
   current: FeedForDate,
   stationId: string,
   date: string,
-  f: { line?: string; direction?: 0 | 1; to?: string; asked: (c: DatedCall) => boolean },
+  f: { line?: string; direction?: 0 | 1; to?: string; asked: (c: DatedCall) => boolean; now: number },
 ): Promise<{ message: string; nextDeparture: ReturnType<typeof row> | null; noTimetableDate?: string }> {
   const t = current.timetable;
   const everDeparts = t.callsAt(stationId).some(
@@ -165,7 +165,7 @@ async function nothingLeft(
   if (!everDeparts) return { message: "No trip leaves this station with these filters: trips only end here.", nextDeparture: null };
 
   const lineIdle = f.line && !t.tripsOn(date).some((x) => x.lineId === f.line) ? ` ${notRunningReason(t, f.line, date).reason}` : "";
-  const why = noticesFor([date]).map((n) => ` ${n.text}`).join("");
+  const why = noticesFor([date], f.now).map((n) => ` ${n.text}`).join("");
   const message = `No departures are left on ${dayName(date)} ${date} for this request.${lineIdle}${why}`;
 
   for (let i = 1, d = addDays(date, 1); i <= NEXT_SEARCH_DAYS; i++, d = addDays(d, 1)) {

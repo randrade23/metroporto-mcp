@@ -165,6 +165,7 @@ interface End {
 }
 
 interface Context {
+  now: number;
   o: PlannerOptions;
   net: Network;
   t0: number;
@@ -252,6 +253,7 @@ export class PlannerService {
     if (!next) void this.feeds.forDate(tomorrow).catch(() => {});
     const after = req.after ?? (req.date === lisbonNow(now).date ? undefined : DAY_START);
     return {
+      now,
       o,
       net: this.network({ previous: days.previous, current: days.current, next }),
       t0: after ? lisbonToEpoch(req.date, after) / 1000 : Math.floor(now / 1000),
@@ -344,7 +346,7 @@ export class PlannerService {
       const outcome: Outcome = { itineraries: all.sort((a, b) => a.leave - b.leave || a.it.arrive.localeCompare(b.it.arrive)).slice(0, o.limit).map((x) => x.it) };
       if (rides.length) return outcome;
       // An answer with no train says so with the day's notices, which may be why.
-      const why = noticesFor(dates(c)).map((n) => ` ${n.text}`).join("");
+      const why = noticesFor(dates(c), c.now).map((n) => ` ${n.text}`).join("");
       // No train in the answer, but not for lack of trains at this hour: walking is all there is to say.
       if (!served(k) || found[k]!.length) return { ...outcome, note: `Walking all the way is the best option: no metro journey helps.${why}` };
       const first = nextFound[late.indexOf(k)]?.filter(useful(k))[0];
@@ -368,7 +370,7 @@ function header(c: Context, outcomes: Outcome[]) {
     date: c.date,
     after: epochToLisbonIso(c.t0 * 1000),
     ...c.origin,
-    ...noticeField([...dates(c), ...ridden]),
+    ...noticeField([...dates(c), ...ridden], c.now),
     assumptions: c.o,
   };
 }

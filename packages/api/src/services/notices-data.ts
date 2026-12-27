@@ -1,5 +1,5 @@
 /**
- * The operator's announcements of special service days that the timetable feed does not know about. Reviewed by hand;
+ * What riders must know and the timetable feed does not: special service days, strikes, closures. Reviewed by hand;
  * see docs/data-sources.md ("Service notices") for how to add one. `text` is in our own words, never copied.
  */
 import type { Notice } from "./notices.js";
@@ -18,5 +18,24 @@ export const NOTICES: readonly Notice[] = [
       // 5782 is Aeroporto.
       { serviceDate: "2026-12-25", firstStart: "08:36", stations: { "5782": { firstStart: "09:10" } }, uncertain: { startBefore: "09:10" } },
     ],
+  },
+  {
+    id: "greve-total-ano-novo-2027",
+    sourceUrl: "https://eco.sapo.pt/2026/12/18/natal-e-passagem-de-ano-marcados-por-greves-nos-transportes-veja-as-datas-das-paralisacoes/",
+    publishedAt: "2026-12-18",
+    text:
+      "Greve total dos maquinistas do Metro do Porto, convocada pelo sindicato SMAQ, das 04h00 de 31 de dezembro de 2026 às 04h00 de 2 de janeiro de 2027. " +
+      "Pode não haver metro, incluindo na noite de passagem de ano: os horários listados podem não se realizar.",
+    period: { from: "2026-12-31T04:00", until: "2027-01-02T04:00", uncertain: true },
+  },
+  {
+    // The hours it covers each day were not announced, so no train is marked: the notice only informs.
+    id: "greve-parcial-janeiro-2027",
+    sourceUrl: "https://eco.sapo.pt/2026/12/18/natal-e-passagem-de-ano-marcados-por-greves-nos-transportes-veja-as-datas-das-paralisacoes/",
+    publishedAt: "2026-12-18",
+    text:
+      "Greve parcial dos maquinistas do Metro do Porto, convocada pelo sindicato SMAQ, das 04h00 de 2 de janeiro às 04h00 de 9 de janeiro de 2027. " +
+      "Pode haver menos metros do que o horário indica; as horas abrangidas não são conhecidas.",
+    period: { from: "2027-01-02T04:00", until: "2027-01-09T04:00" },
   },
 ];
