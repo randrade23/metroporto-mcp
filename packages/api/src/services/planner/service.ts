@@ -1,10 +1,10 @@
 import { AppError, badRequest, notFound, UpstreamError } from "../../lib/errors.js";
 import { haversineMeters } from "../../lib/geo.js";
 import { addDays, DAY_START, epochToLisbonIso, epochToLisbonTime, lisbonNow, lisbonToEpoch } from "../../lib/time.js";
-import { type FeedMeta, type FeedStore, serviceDays, type Station, type Timetable } from "../feed/index.js";
+import { type FeedForDate, type FeedMeta, type FeedStore, serviceDays, type Station, type Timetable } from "../feed/index.js";
 import { resolvePlace } from "../places.js";
 import { noticeField, type NoticeRef, noticesFor } from "../notices.js";
-import { feedRef, TIMETABLE_ONLY } from "../schedule.js";
+import { feedOver, feedRef, TIMETABLE_ONLY } from "../schedule.js";
 import { buildNetwork, type Network, type NetworkFeeds, walkMetres, walkSeconds, type WalkModel } from "./network.js";
 import type { Endpoint, SearchOptions } from "./raptor.js";
 import { type Option, search } from "./search.js";
@@ -174,6 +174,9 @@ interface Context {
   nextCovered: boolean;
   origin: Origin;
   current: Timetable;
+  day: FeedForDate;
+  /** The timetables of the day before, the date itself and the day after, as far as there are any. */
+  days: FeedForDate[];
 }
 
 export class PlannerService {
@@ -249,8 +252,9 @@ export class PlannerService {
     // The next morning is a bonus, so it never makes a request wait: if nothing loaded covers it, look for it in the
     // background for later requests (on 31 December that may hang on a source for as long as its timeout).
     const tomorrow = addDays(req.date, 1);
-    const next = this.feeds.peek(tomorrow);
-    if (!next) void this.feeds.forDate(tomorrow).catch(() => {});
+    const covering = this.feeds.peek(tomorrow);
+    const next = covering ?? this.feeds.standIn(tomorrow);
+    if (!covering) void this.feeds.forDate(tomorrow).catch(() => {});
     const after = req.after ?? (req.date === lisbonNow(now).date ? undefined : DAY_START);
     return {
       now,
@@ -261,6 +265,8 @@ export class PlannerService {
       date: req.date,
       nextCovered: next !== null,
       current: days.current.timetable,
+      day: days.current,
+      days: [days.previous, days.current, next].filter((d) => d !== null),
       origin: {
         ...TIMETABLE_ONLY,
         feed: feedRef(days.current.feed),
@@ -370,6 +376,7 @@ function header(c: Context, outcomes: Outcome[]) {
     date: c.date,
     after: epochToLisbonIso(c.t0 * 1000),
     ...c.origin,
+    feed: feedRef(feedOver(c.day, [c.date, ...ridden], c.days)),
     ...noticeField([...dates(c), ...ridden], c.now),
     assumptions: c.o,
   };

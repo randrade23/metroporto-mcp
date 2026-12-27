@@ -220,9 +220,9 @@ describe("the Christmas notice", () => {
     const using = (readdirSync(root, { recursive: true }) as string[])
       .filter((f) => f.endsWith(".ts") && /\.servicesOn\(/.test(readFileSync(root + f, "utf8")))
       .sort();
-    // timetable.ts defines runsOn; store.ts asks if a feed has anything; schedule.ts names a line's weekdays; trips.ts
+    // check.ts lists service names for a person; timetable.ts defines runsOn; store.ts asks if a feed has anything; schedule.ts names a line's weekdays; trips.ts
     // tells a cancelled trip from one that never ran that day.
-    expect(using).toEqual(["services/feed/store.ts", "services/feed/timetable.ts", "services/schedule.ts", "services/trips.ts"]);
+    expect(using).toEqual(["services/feed/check.ts", "services/feed/store.ts", "services/feed/timetable.ts", "services/schedule.ts", "services/trips.ts"]);
   });
 
   it("the data is valid, and mistakes in it are refused", () => {

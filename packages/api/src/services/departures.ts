@@ -8,6 +8,7 @@ import {
   dayName,
   departureInstant,
   feedIfPublished,
+  feedOver,
   feedRef,
   isNotPublished,
   lineAtStation,
@@ -112,15 +113,17 @@ export async function departureBoard(feeds: FeedStore, stationId: string, date: 
   const direct =
     to === undefined ||
     [t, p].some((x) => x?.callsAt(station.id).some((c) => wanted(c) && indexOfLater(c, to) >= 0));
-  const left =
+  const found =
     departures.length || !direct
       ? undefined
       : await nothingLeft(feeds, days.current, station.id, date, { line: line?.id, direction: opts.direction, to, asked, now: opts.now });
 
+  const { nextDay, ...left } = found ?? { nextDay: undefined, nextDeparture: null };
+
   const involved = [date, lastDay.date, ...departures.slice(0, limit).map((c) => c.serviceDate)];
   // A board from the small hours is also about the evening before, even when a notice left none of its trains.
   if (afterEpoch < lisbonToEpoch(date, DAY_START)) involved.push(addDays(date, -1));
-  if (left?.nextDeparture) involved.push(left.nextDeparture.serviceDate);
+  if (left.nextDeparture) involved.push(left.nextDeparture.serviceDate);
 
   const name = (id: string) => stationRef(t.station(id) ? t : p!, id);
   return {
@@ -129,7 +132,7 @@ export async function departureBoard(feeds: FeedStore, stationId: string, date: 
     date,
     after: epochToLisbonIso(afterEpoch),
     ...TIMETABLE_ONLY,
-    feed: feedRef(days.current.feed),
+    feed: feedRef(feedOver(days.current, involved, [days.current, nextDay])),
     ...(days.previous && days.previous.timetable !== t ? { previousFeed: feedRef(days.previous.feed) } : {}),
     ...noticeField(involved, opts.now),
     earlyDeparturesMayBeMissing: days.previous === null,
@@ -138,7 +141,7 @@ export async function departureBoard(feeds: FeedStore, stationId: string, date: 
     arrivalsOnly: upcoming.filter((c) => !departsHere(c)).length,
     firstDepartures: ends(serviceDate(days.current), "first", to),
     lastDepartures: ends(serviceDate(lastDay), "last", to),
-    ...(left ? { nothingLeft: left } : {}),
+    ...(found ? { nothingLeft: left } : {}),
     ...(direct
       ? {}
       : {
@@ -153,7 +156,7 @@ async function nothingLeft(
   stationId: string,
   date: string,
   f: { line?: string; direction?: 0 | 1; to?: string; asked: (c: DatedCall) => boolean; now: number },
-): Promise<{ message: string; nextDeparture: ReturnType<typeof row> | null; noTimetableDate?: string }> {
+): Promise<{ message: string; nextDeparture: ReturnType<typeof row> | null; noTimetableDate?: string; nextDay?: FeedForDate }> {
   const t = current.timetable;
   const everDeparts = t.callsAt(stationId).some(
     ({ trip, index }) =>
@@ -178,7 +181,7 @@ async function nothingLeft(
       };
     }
     const first = callsOnDay({ date: d, current: day, previous: null }, stationId).filter(f.asked).map(timed).sort(order)[0];
-    if (first) return { message, nextDeparture: row(first, f.to) };
+    if (first) return { message, nextDeparture: row(first, f.to), nextDay: day };
   }
   return { message: `${message} None in the following ${NEXT_SEARCH_DAYS} days either.`, nextDeparture: null };
 }

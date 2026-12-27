@@ -14,7 +14,20 @@ import { type FeedForDate, type FeedMeta, type FeedStore, formatServiceTime, typ
 export const TIMETABLE_ONLY = { realtime: false, source: "timetable" } as const;
 
 /** Which timetable an answer rests on. */
-export const feedRef = ({ source, validFrom, validUntil }: FeedMeta) => ({ source, validFrom, validUntil });
+export const feedRef = ({ source, validFrom, validUntil, confirmed }: FeedMeta) => ({
+  source,
+  validFrom,
+  validUntil,
+  // The timetable ended before the date asked for: the operator has not confirmed these times.
+  ...(confirmed === false ? { confirmed } : {}),
+});
+
+/**
+ * The feed of an answer about several service dates: unconfirmed when it only stands in on any of them, such as a ride
+ * after midnight on its last day.
+ */
+export const feedOver = (current: FeedForDate, dates: readonly string[], days: readonly (FeedForDate | null | undefined)[]): FeedMeta =>
+  days.some((d) => d?.feed.confirmed === false && d.timetable === current.timetable && dates.includes(d.date)) ? { ...current.feed, confirmed: false } : current.feed;
 
 export const stationRef = (t: Timetable, id: string) => ({ id, name: t.station(id)?.name ?? id });
 

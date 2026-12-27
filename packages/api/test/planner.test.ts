@@ -196,18 +196,21 @@ describe("GET /plan", () => {
     expect(legs(body.nextJourney)).toEqual(["A W1>T4 08:00-08:08", "V T4>V1 08:15-08:18"]);
   });
 
-  it("ends with the timetable: 31 December is answered, 1 January is not published", async () => {
+  it("ends with the timetable: 31 December is answered, 1 January only by the stand-in, February not at all", async () => {
     const get = api();
     const eve = await get("/plan?from=W1&to=T4&date=2026-12-31&after=23:55&limit=1");
     expect(eve.body.itineraries[0].leave).toBe("2027-01-01T00:30:00+00:00");
     const late = await get("/plan?from=W1&to=T4&date=2026-12-31&after=02:00");
     expect(late.body.nextJourney.leave).toContain("2026-12-31T08:00");
     const over = await get("/plan?from=V1&to=T4&date=2026-12-31&after=23:00");
-    expect(over.body.note).toContain("No timetable for 2027-01-01 is available");
-    const jan = await get("/plan?from=W1&to=T4&date=2027-01-01");
-    expect(jan.status).toBe(422);
-    expect(jan.body.error.code).toBe("TIMETABLE_NOT_PUBLISHED");
-    expect((await get("/plan-many?from=W1&to=T4&date=2027-01-01")).body.error.code).toBe("TIMETABLE_NOT_PUBLISHED");
+    // Line V does not run on the holiday, which was searched.
+    expect(over.body.note).not.toContain("No timetable");
+    const last = await get("/plan?from=V1&to=T4&date=2027-01-31&after=23:00");
+    expect(last.body.note).toContain("No timetable for 2027-02-01 is available");
+    const feb = await get("/plan?from=W1&to=T4&date=2027-02-01");
+    expect(feb.status).toBe(422);
+    expect(feb.body.error.code).toBe("TIMETABLE_NOT_PUBLISHED");
+    expect((await get("/plan-many?from=W1&to=T4&date=2027-02-01")).body.error.code).toBe("TIMETABLE_NOT_PUBLISHED");
   });
 
   it("warns when the day before is not covered", async () => {

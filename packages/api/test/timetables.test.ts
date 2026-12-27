@@ -182,9 +182,9 @@ describe("departures", () => {
   });
 
   it("says when tomorrow has no published timetable instead of implying no service", async () => {
-    const { body } = await api()("/stations/S3/departures?date=2026-12-31&after=09:00&direction=1");
+    const { body } = await api()("/stations/S3/departures?date=2027-01-31&after=09:00&direction=1");
     expect(body.departures).toEqual([]);
-    expect(body.nothingLeft).toMatchObject({ nextDeparture: null, noTimetableDate: "2027-01-01" });
+    expect(body.nothingLeft).toMatchObject({ nextDeparture: null, noTimetableDate: "2027-02-01" });
     expect(body.nothingLeft.message).toContain("does not mean there is no service");
   });
 
@@ -193,13 +193,13 @@ describe("departures", () => {
     expect(body.nothingLeft).toMatchObject({ nextDeparture: null, message: expect.stringContaining("only end here") });
   });
 
-  it("is TIMETABLE_NOT_PUBLISHED on the first uncovered day, pointing at trips still running", async () => {
-    const get = api("2027-01-01T00:20:00+00:00");
+  it("is TIMETABLE_NOT_PUBLISHED on the first day nothing answers, pointing at trips still running", async () => {
+    const get = api("2026-12-22T00:20:00+00:00", standard(feedZip(spec({ until: "2026-11-20" })), []));
     const night = await get("/stations/S1/departures");
     expect(night.status).toBe(422);
-    expect(night.body.error).toMatchObject({ code: "TIMETABLE_NOT_PUBLISHED", details: { date: "2027-01-01", stillRunningServiceDate: "2026-12-31" } });
-    const hinted = await get("/stations/S1/departures?date=2026-12-31&after=23:59");
-    expect(hinted.body.departures.map((d: any) => [d.tripId, d.scheduled])).toEqual([["w4", "2027-01-01T01:00:00+00:00"]]);
+    expect(night.body.error).toMatchObject({ code: "TIMETABLE_NOT_PUBLISHED", details: { date: "2026-12-22", stillRunningServiceDate: "2026-12-21" } });
+    const hinted = await get("/stations/S1/departures?date=2026-12-21&after=23:59");
+    expect(hinted.body.departures.map((d: any) => [d.tripId, d.scheduled])).toEqual([["w4", "2026-12-22T01:00:00+00:00"]]);
 
     const later = await get("/stations/S1/departures?date=2027-01-05");
     expect(later.status).toBe(422);
@@ -305,7 +305,8 @@ describe("trip", () => {
   it("answers for a run of 31 December still going on 1 January", async () => {
     const get = api("2027-01-01T00:05:00+00:00");
     expect((await get("/trips/w3")).body).toMatchObject({ serviceDate: "2026-12-31" });
-    expect((await get("/trips/w1")).body.error.code).toBe("TIMETABLE_NOT_PUBLISHED");
+    // By the stand-in, which is a Sunday's: the weekday trip does not run on the holiday.
+    expect((await get("/trips/w1")).body.error).toMatchObject({ code: "TRIP_NOT_RUNNING", details: { nextDate: "2027-01-04" } });
   });
 
   it("is TRIP_NOT_RUNNING with no next date when the published dates run out, TRIP_NOT_FOUND for unknown ids", async () => {
@@ -332,8 +333,8 @@ describe("invalid input and logs", () => {
     ["/lines/Z/schedule", 404, "LINE_NOT_FOUND"],
     ["/lines/A/schedule?station=nope", 404, "STATION_NOT_FOUND"],
     ["/lines/A/schedule?station=S4", 404, "LINE_NOT_AT_STATION"],
-    ["/lines/A/schedule?date=2027-01-01", 422, "TIMETABLE_NOT_PUBLISHED"],
-    ["/trips/w1?date=2027-01-02", 422, "TIMETABLE_NOT_PUBLISHED"],
+    ["/lines/A/schedule?date=2027-02-01", 422, "TIMETABLE_NOT_PUBLISHED"],
+    ["/trips/w1?date=2027-02-02", 422, "TIMETABLE_NOT_PUBLISHED"],
     ["/trips/w1?date=soon", 400, "INVALID_DATE"],
   ])("%s -> %i %s", async (path, status, code) => {
     const res = await api()(path);

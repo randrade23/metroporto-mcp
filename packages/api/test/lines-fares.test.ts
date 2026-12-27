@@ -66,18 +66,18 @@ describe("lines", () => {
   it("rejects unknown lines and dates", async () => {
     expect(await get("/lines/Z")).toMatchObject({ status: 404, body: { error: { code: "LINE_NOT_FOUND", details: { lines: ["A", "B", "Bx", "D", "G"] } } } });
     expect(await get("/lines?date=2026-02-30")).toMatchObject({ status: 400, body: { error: { code: "INVALID_DATE" } } });
-    expect(await get("/lines/A?date=2027-01-05")).toMatchObject({ status: 422, body: { error: { code: "TIMETABLE_NOT_PUBLISHED" } } });
+    expect(await get("/lines/A?date=2027-02-05")).toMatchObject({ status: 422, body: { error: { code: "TIMETABLE_NOT_PUBLISHED" } } });
   });
 
   it("still lists lines once the timetable has expired, without saying whether they run", async () => {
-    const { body } = await testApp({}, undefined, () => Date.parse("2027-01-05T12:00:00Z")).get("/lines/A");
+    const { body } = await testApp({}, undefined, () => Date.parse("2027-02-05T12:00:00Z")).get("/lines/A");
     expect(body.line).toMatchObject({ runsOnDate: null, tripsOnDate: null });
     expect(body.line.directions[0].patterns[0].tripsOnDate).toBeNull();
   });
 });
 
 describe("after the timetable expires", () => {
-  const later = () => testApp({}, undefined, () => Date.parse("2027-01-05T12:00:00Z"));
+  const later = () => testApp({}, undefined, () => Date.parse("2027-02-05T12:00:00Z"));
 
   it("still answers stations, lines and fares", async () => {
     for (const path of ["/stations?query=trindade", "/stations/5726", "/lines", "/lines?compact=1", "/fares?from=5726&to=5766"]) {

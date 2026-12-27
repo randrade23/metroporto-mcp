@@ -47,7 +47,7 @@ describe("not published is only said when the operator was read", () => {
     // Before the operator's file starts, the portal might have had it.
     await expect(store.forDate("2026-12-21")).rejects.toMatchObject({ ...unavailable, details: { sourcesUnavailable: ["portal"] } });
     // After it ends, the lagging portal cannot.
-    await expect(store.forDate("2027-05-01")).rejects.toMatchObject({ ...notPublished, details: { sourcesUnavailable: ["portal"] } });
+    await expect(store.forDate("2027-06-01")).rejects.toMatchObject({ ...notPublished, details: { sourcesUnavailable: ["portal"] } });
   });
 
   it("is unavailable when the operator or an extra URL fails later, for dates not held", async () => {
@@ -99,7 +99,7 @@ describe("feeds kept on disk", () => {
     expect(got.feed).toMatchObject({ source: "operator", publishedAt: "2026-10-26T16:46:04.000Z" });
     await store.refresh();
     expect(await mark(store, "2026-12-21")).toBe("current");
-    await expect(store.forDate("2027-01-04")).rejects.toMatchObject(unavailable);
+    await expect(store.forDate("2027-02-01")).rejects.toMatchObject(unavailable);
   });
 
   it("asks again conditionally, and a 304 keeps the restored feed", async () => {
