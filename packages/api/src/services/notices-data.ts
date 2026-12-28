@@ -1,6 +1,6 @@
 /**
  * What riders must know and the timetable feed does not: special service days, strikes, closures. Reviewed by hand;
- * see docs/data-sources.md ("Service notices") for how to add one. `text` is in our own words, never copied.
+ * see the wiki, "Data sources" ("Service notices"), for how to add one. `text` is in our own words, never copied.
  */
 import type { Notice } from "./notices.js";
 

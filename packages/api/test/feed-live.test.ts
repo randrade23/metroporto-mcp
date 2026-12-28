@@ -11,7 +11,7 @@ describe.skipIf(!process.env.METRO_LIVE)("live sources", () => {
     ]);
     const { timetable: t, feed } = store.loaded().find((l) => l.feed.source === "operator")!;
     expect(t.stations.length).toBeGreaterThanOrEqual(85);
-    // The counts of docs/data-sources.md, for as long as the feed checked there is the one served.
+    // The counts in the wiki, "Data sources", for as long as the feed checked there is the one served.
     if (feed.validFrom === "2026-09-07" && feed.validUntil === "2026-12-31") {
       expect([t.stations.length, t.lines.length, t.trips.length, t.shapes.size > 0]).toEqual([85, 7, 2941, true]);
       expect(t.trips.reduce((n, x) => n + x.stationIds.length, 0)).toBe(64_317);
