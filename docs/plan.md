@@ -91,11 +91,11 @@ The same workflow runs a **news check** (`services/news.ts`): the operator annou
 - [x] **1. Feed.** Link discovery, download and CKAN fallback, GTFS parsing, per-date feed choice, daily feed check (`packages/api/src/services/feed/`). Measured with the real feed: about 4.4 MB of heap per loaded feed.
 - [x] **2. Stations, lines and timetables.** `find_stations`, `get_lines`, `get_departures`, `get_line_schedule`, `get_trip`.
 - [x] **3. Planning, fares and status.** `plan_trip`, `plan_trips`, `get_fare`, `get_line_status`.
-- [ ] **4. Release.** Done: the nine MCP tools, smoke test, end-to-end run on live data, memory measured (README). Left: plug into transportai.pt, ask for permission to use the data, and get a 2027 timetable.
+- [ ] **4. Release.** Done: the nine MCP tools, smoke test, end-to-end run on live data, memory measured (README). Left: plug into transportai.pt and get a 2027 timetable.
 
 ## Open questions
 
 - The feed expires on 2026-12-31 and has no 2027 service yet. Until 31 January 2027 it stands in, unconfirmed.
 - The feed-check workflow fails once fewer than 7 days remain (from 2026-12-26 unless a 2027 feed is published).
 - No exceptions for 24 or 31 December in the feed: announced changes are service notices, added by hand. The daily check raises an alarm on an unreviewed news item about service; a person still adds the notice.
-- No licence on either source: ask for permission before a public launch.
+- The timetable is CC BY 4.0 (credit in the README). The website's line status and news state no licence: decide before a public launch whether to ask for permission.

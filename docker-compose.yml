@@ -51,5 +51,5 @@ services:
       start_period: 10s
 
 volumes:
-  # Operator data with no stated licence: local only.
+  # A cache of the operator's files: local only.
   feeds:

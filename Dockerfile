@@ -32,7 +32,7 @@ COPY --from=build --chown=nonroot:nonroot /out/api/package.json ./
 COPY --from=build --chown=nonroot:nonroot /out/api/node_modules ./node_modules
 COPY --from=build --chown=nonroot:nonroot /out/api/dist ./dist
 # Empty, for METRO_DATA_DIR: a named volume mounted here starts with this ownership, so nonroot can write to it. The
-# feeds saved there have no stated licence: they stay in the volume, never in an image.
+# feeds saved there are the operator's files: they stay in the volume, never in an image.
 COPY --from=build --chown=nonroot:nonroot /out/data /data
 # The dataset is tiny (about 64k stop_times: some 4.4 MB of heap per loaded feed), so a 256 MiB container is plenty (see
 # "Memory" in the README); the heap is kept well below that to leave room for buffers and the runtime.
