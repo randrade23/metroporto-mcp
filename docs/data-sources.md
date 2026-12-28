@@ -2,7 +2,7 @@
 
 Facts below were checked on **2026-12-21**. Re-check them before relying on them: feeds and pages change.
 
-The GTFS, portal and fare facts were **re-verified on 2026-12-21** against fresh downloads while building the feed layer (`METRO_LIVE=1` test and `pnpm feed-check`). The line-status widget, realtime, licence, network-change sections were not re-checked then.
+The GTFS, portal and fare facts were **re-verified on 2026-12-21** against fresh downloads while building the feed layer (`METRO_LIVE=1` test and `pnpm feed-check`). The line-status widget, realtime and network-change sections were not re-checked then.
 
 ## Summary
 
@@ -149,7 +149,9 @@ No GTFS-RT feed was found. Places checked: the operator's site, the CKAN portal,
 
 ## Licence
 
-Neither source states a licence, and the operator's site says all rights reserved. **Ask for permission before any public launch.** Until then this repository and its images stay private.
+- **Timetable (GTFS): CC BY 4.0.** Metro do Porto lists it on Portugal's National Access Point, [record 189](https://nap-portugal.imt-ip.pt/nap/multimodalsupplydetail/189), as "Licença e grátis" and "CC BY 4.0 (Creative Commons Attribution 4.0)" (read on 2026-12-28). It can be reused, also publicly, with credit to Metro do Porto, a link to the licence and a note of changes.
+- Not checked: that the record's access URL is the very file linked on `/pages/337`. The files on the Porto open-data portal, our fallback, state no licence of their own.
+- **Line status and news: no licence stated.** They come from the operator's website, which says all rights reserved, and the National Access Point record does not cover them.
 
 ## Network changes
 

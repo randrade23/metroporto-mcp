@@ -3,7 +3,7 @@
  * since replaced its file or its site is down. Nothing here is ever fatal: a directory that is missing, read-only,
  * full or damaged only means there is no copy, and a log line.
  *
- * The files are the operator's data, for which no licence is stated: keep the directory out of images and git.
+ * The files are the operator's, not this project's: keep the directory out of images and git.
  */
 import { createHash, randomUUID } from "node:crypto";
 import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";

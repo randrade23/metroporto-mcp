@@ -15,7 +15,7 @@ agent ──MCP/stdio or HTTP──▶ packages/mcp ──HTTP──▶ packages
 - [`docs/plan.md`](docs/plan.md): the tools, the rules they follow and what is left to do.
 
 > [!WARNING]
-> **This project is unofficial.** It is not affiliated with or endorsed by Metro do Porto, Transportes Metropolitanos do Porto or the Câmara Municipal do Porto. Neither data source states a licence. Provided as is, without warranty (see [LICENSE](LICENSE)).
+> **This project is unofficial.** It is not affiliated with or endorsed by Metro do Porto, Transportes Metropolitanos do Porto or the Câmara Municipal do Porto. Provided as is, without warranty (see [LICENSE](LICENSE)).
 
 > [!IMPORTANT]
 > **There is no realtime data.** Times are timetable times, never live: no delays, no vehicle positions.
@@ -76,7 +76,7 @@ Tags: `sha-<short>`, `latest` (main), and semver on `v*` tags. The packages are 
 
 With `METRO_DATA_DIR` set, the API keeps the zips it holds there (the operator's current one, and any other still covering today or later), with where each came from. After a restart it answers from them at once and refreshes in the background, so it still has the current month when the operator has already replaced its file with next year's, or while its site is down. Damaged files are ignored; a missing, read-only or full directory is only a log line.
 
-The data has no stated licence: keep the directory (compose: the `feeds` volume) local. Never put it in an image or in git.
+The directory (compose: the `feeds` volume) is a cache of the operator's files: keep it out of images and git.
 
 ### Env
 
@@ -187,6 +187,15 @@ Re-measured on 2026-12-22 with `METRO_DATA_DIR` on a volume and a read-only root
 API errors look like `{error:{code,message,details}}`. An invalid parameter is `INVALID_TIME`, `INVALID_DATE`, `INVALID_LIMIT`, `INVALID_DIRECTION` or, for anything else, `INVALID_REQUEST`.
 
 Logs carry metadata only: error name and code, route pattern or MCP tool name, status and duration (JSON lines on stderr). Tool arguments, query strings, request bodies and error messages are never logged, because arguments can contain a user's coordinates. See `packages/api/src/lib/log.ts` and `packages/mcp/src/log.ts`.
+
+## Data sources and licences
+
+| What | Source | Licence |
+|---|---|---|
+| Timetable, stations, lines, fares | Metro do Porto's GTFS | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), as listed on Portugal's [National Access Point](https://nap-portugal.imt-ip.pt/nap/multimodalsupplydetail/189) |
+| Line status, news | Metro do Porto's website | none stated |
+
+**Timetable data: © Metro do Porto, CC BY 4.0.** This project reads it as published, applies the corrections described in [docs/data-sources.md](docs/data-sources.md) and adds its own notices. If you show the data to others, credit Metro do Porto too.
 
 ## License
 
