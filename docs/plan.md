@@ -91,7 +91,7 @@ The same workflow runs a **news check** (`services/news.ts`): the operator annou
 - [x] **1. Feed.** Link discovery, download and CKAN fallback, GTFS parsing, per-date feed choice, daily feed check (`packages/api/src/services/feed/`). Measured with the real feed: about 4.4 MB of heap per loaded feed.
 - [x] **2. Stations, lines and timetables.** `find_stations`, `get_lines`, `get_departures`, `get_line_schedule`, `get_trip`.
 - [x] **3. Planning, fares and status.** `plan_trip`, `plan_trips`, `get_fare`, `get_line_status`.
-- [ ] **4. Release.** Done: the nine MCP tools, smoke test, end-to-end run on live data, memory measured (README). Left: plug into transportai.pt and get a 2027 timetable.
+- [ ] **4. Release.** Done: the MCP tools, smoke test, end-to-end run on live data, memory measured (README). Left: plug into transportai.pt and get a 2027 timetable.
 
 ## Open questions
 

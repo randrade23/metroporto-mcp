@@ -1,11 +1,30 @@
 # metroporto-mcp
 
-An unofficial MCP server for **Metro do Porto**. It answers questions like these:
+An unofficial MCP server for **Metro do Porto**.
 
-- which station is this, and which stations are near a point
-- when the next trains leave a station, and what a line's timetable is
-- how to get from A to B on the Metro, and what it costs
-- whether a line is reported as running normally
+Metro do Porto publishes its timetable as a data file. This server reads it so that an AI assistant can look up departures, plan journeys and tell you the fare.
+
+You can ask things like:
+
+- "When is the last metro from Trindade to the airport tonight?"
+- "How do I get from Póvoa de Varzim to São Bento, and what does it cost?"
+- "Which metro stations are near me?"
+- "Is line D running normally?"
+
+**What it does well**
+
+- Finds the first, next and last trains at a station, including after midnight.
+- Plans journeys with changes, and gives the Andante zone fare between two stations.
+- Shows notices for announced strikes and early closings. We add these by hand.
+
+**What it doesn't do**
+
+- Live times, delays or train positions. Every time comes from the timetable.
+- Street addresses and landmarks. It takes a station name, a station id or coordinates.
+- Other operators. See [stcp-mcp](https://github.com/randrade23/stcp-mcp) for STCP and [unir-mcp](https://github.com/randrade23/unir-mcp) for UNIR, or [cp-mcp](https://github.com/randrade23/cp-mcp) for CP trains. Each server plans journeys on its own network only.
+- Hosting. You run it on your own computer or server.
+
+## How it works
 
 ```
 agent ──MCP/stdio or HTTP──▶ packages/mcp ──HTTP──▶ packages/api ──HTTPS──▶ Metro do Porto GTFS (CKAN fallback)
@@ -49,7 +68,7 @@ By default the MCP server speaks stdio. Set `MCP_TRANSPORT=http` to serve MCP St
 
 ```bash
 METRO_API_URL=http://127.0.0.1:8789 MCP_TRANSPORT=http pnpm --filter @metroporto-mcp/mcp dev
-node scripts/smoke.mjs http://127.0.0.1:8796/mcp     # asserts the 9 tools in scripts/expected-tools.json, calls none
+node scripts/smoke.mjs http://127.0.0.1:8796/mcp     # asserts the 10 tools in scripts/expected-tools.json, calls none
 ```
 
 - `POST /mcp` is the MCP endpoint (GET and DELETE answer 405). `GET /healthz` returns `{"ok":true}` and never touches a data source.
@@ -68,7 +87,7 @@ The `Dockerfile` has two targets, built on distroless `nodejs22-debian12:nonroot
 - `ghcr.io/randrade23/metroporto-mcp-api`
 - `ghcr.io/randrade23/metroporto-mcp-server`
 
-Tags: `sha-<short>`, `latest` (main), and semver on `v*` tags. The packages are private: grant other repositories read access in each package's settings.
+Tags: `sha-<short>`, `latest` (main), and semver on `v*` tags. The published images are private for now, so build them yourself with `docker compose up -d --build`.
 
 `docker-compose.yml` runs both containers with a read-only root filesystem, no capabilities and `no-new-privileges`, and publishes the MCP port on `127.0.0.1` only. Base images are pinned by digest and GitHub Actions by commit.
 
@@ -163,7 +182,7 @@ GET /plan-many?from=&to=&to=&…                (as /plan, 1 to 12 `to`)
 ## Limits
 
 - **No realtime**: no delays, no cancellations, no vehicle positions.
-- The published timetable currently ends on 2026-12-31.
+- On 28 December 2026, the published timetable ended on 2026-12-31 and no later one was available.
 - Fares are the feed's; one zone pair's price differs from the operator's page (see [docs/data-sources.md](docs/data-sources.md#fares)).
 - A trip id is only valid within one version of the timetable.
 
