@@ -1,7 +1,7 @@
 import type { FeedStore } from "./feed/index.js";
 import { feedRef, requireStation, TIMETABLE_ONLY } from "./schedule.js";
 
-/** The operator's fares page lists the card's price apart from the title prices: see docs/data-sources.md. */
+/** The operator's fares page lists the card's price apart from the title prices: see the wiki, "Data sources". */
 const PRICE_NOTE = "Price of one Andante title in the operator's timetable feed; the Andante card itself is not included.";
 const AMBIGUOUS_NOTE = "The feed lists more than one fare for this zone pair and does not say which applies.";
 const NO_FARE_NOTE = "The operator's feed lists no fare for this zone pair.";

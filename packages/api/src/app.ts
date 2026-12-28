@@ -76,7 +76,7 @@ export function createApp(deps: AppDeps = {}) {
   const feeds = deps.feeds ?? new FeedStore({ ...feedOptionsFromEnv(), now });
   const routeDeps: RouteDeps = { feeds, now };
 
-  // Domain routes, one `app.route("/", xRoutes(routeDeps))` each, under its heading (see docs/plan.md).
+  // Domain routes, one `app.route("/", xRoutes(routeDeps))` each, under its heading (see the wiki, "Architecture").
   // Stations, lines, fares, status:
   app.route("/", networkRoutes(routeDeps));
 
