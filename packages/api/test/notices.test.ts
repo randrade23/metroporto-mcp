@@ -195,6 +195,7 @@ describe("the Christmas notice", () => {
       "/fares": [],
       "/stations": [],
       "/stations/:id": [],
+      "/line-colors": [],
       "/lines": ["/lines?date=2026-12-24", "/lines?date=2026-12-25"],
       "/lines/:line": ["/lines/A?date=2026-12-24"],
       "/stations/:id/departures": ["/stations/5746/departures?date=2026-12-24", "/stations/M/departures?date=2026-12-25&after=00:00", "/stations/5782/departures?date=2026-12-25"],

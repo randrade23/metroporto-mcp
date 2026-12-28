@@ -112,6 +112,7 @@ All are read-only. Each makes one API call.
 | `plan_trips` | as `plan_trip`, with `to` an array of 1 to 12 destinations; `limit` defaults to 3 | One origin to several destinations in one call. |
 | `get_fare` | `from`, `to` (station ids) | The Andante zone fare; `ambiguous: true` when the feed lists more than one. |
 | `get_line_status` | none | The operator's hand-written status per line: `ok`, `notice` or `unknown`. |
+| `list_line_colors` | none | Every line's colour and text colour (`#RRGGBB`, or null when the feed gives none), for a client to draw lines in. No other tool answer needs it. |
 
 The MCP server's `get_departures` rows leave out `direction` and `realtime: false`. The REST API answers in full.
 
@@ -144,6 +145,7 @@ Details and known quirks: [docs/data-sources.md](docs/data-sources.md).
 GET /stations?query=&near=lat,lon|station&radius=&limit=
 GET /stations/:id
 GET /lines?date=&compact=1                    (compact: no station lists)
+GET /line-colors
 GET /lines/:line?date=                        (Bx and Bexp both work)
 GET /stations/:id/departures?date=&after=HH:mm&line=&direction=0|1&to=&limit=
 GET /lines/:line/schedule?date=&direction=0|1&station=&compact=1

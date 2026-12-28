@@ -45,6 +45,13 @@ describe("lines", () => {
     ]);
   });
 
+  it("gives every line's colours", async () => {
+    const { body } = await get("/line-colors");
+    expect(body.lines.map((l: any) => l.line)).toEqual(["A", "B", "Bx", "D", "G"]);
+    expect(body.lines.find((l: any) => l.line === "D")).toMatchObject({ color: "#EBBC14" });
+    expect(Object.keys(body.lines[0])).toEqual(["line", "color", "textColor"]);
+  });
+
   it("compact=1 lists ends and headsigns without stations", async () => {
     const { body } = await get("/lines?compact=1");
     expect(body.lines.find((l: any) => l.id === "D")).toEqual({
