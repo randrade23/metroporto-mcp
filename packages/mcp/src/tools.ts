@@ -276,4 +276,15 @@ export const registerTools: RegisterTools = (register, api) => {
     },
     () => run(() => api.get("/status")),
   );
+
+  register(
+    "list_line_colors",
+    {
+      title: "Metro do Porto line colours",
+      description: "Every line's colour and text colour (\"#RRGGBB\", or null when the operator gives none), for drawing lines in a client. Not needed to answer a question.",
+      inputSchema: {},
+      annotations: readOnly,
+    },
+    () => run(() => api.get("/line-colors")),
+  );
 };

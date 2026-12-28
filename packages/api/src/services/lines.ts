@@ -74,6 +74,12 @@ export class LineService {
     private readonly now: () => number = Date.now,
   ) {}
 
+  /** Every line's colours, under the name departures and trips give it. */
+  async colors() {
+    const { timetable: t } = await this.feeds.current();
+    return { lines: t.lines.map((l) => ({ line: l.id, color: l.color, textColor: l.textColor })) };
+  }
+
   /**
    * A date asked for must be published (422 otherwise). Without one the lines are still listed after the timetable
    * expires, with `runsOnDate` null.

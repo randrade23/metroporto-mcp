@@ -45,10 +45,11 @@ async function call(name: string, args: Record<string, unknown> = {}): Promise<a
 
 const timetable = { realtime: false, source: "timetable", feed: { source: "operator", validFrom: "2026-09-07", validUntil: "2026-12-31" } };
 
-describe("the nine tools end to end", () => {
+describe("the tools end to end", () => {
   it("stations, lines and fares", async () => {
     expect(await call("find_stations", { near: "41.148,-8.611" })).toMatchObject({ ...timetable, place: { name: "41.148,-8.611" } });
     expect((await call("find_stations", { query: "trindade" })).stations[0].id).toBe("5726");
+    expect((await call("list_line_colors")).lines.map((l: any) => l.line)).toContain("Bx");
     const lines = await call("get_lines");
     expect(lines).toMatchObject(timetable);
     expect(lines.lines[0].directions[0]).not.toHaveProperty("patterns");

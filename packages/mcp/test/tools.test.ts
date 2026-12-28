@@ -46,6 +46,7 @@ describe("each tool makes one GET with its parameters", () => {
     ["find_stations", { query: "são bento", near: "41.1,-8.6", radius: 300, limit: 4 }, "/stations?query=s%C3%A3o+bento&near=41.1%2C-8.6&radius=300&limit=4"],
     ["find_stations", { query: "a" }, "/stations?query=a"],
     ["get_lines", {}, "/lines?compact=1"],
+    ["list_line_colors", {}, "/line-colors"],
     ["get_lines", { date: "2026-12-24" }, "/lines?date=2026-12-24&compact=1"],
     ["get_lines", { line: "Bx", date: "today" }, "/lines/Bx?date=today"],
     ["get_departures", { station: "5726" }, "/stations/5726/departures"],

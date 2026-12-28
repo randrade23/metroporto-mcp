@@ -39,6 +39,7 @@ export function networkRoutes({ feeds, now }: RouteDeps): Hono {
     const q = c.req.valid("query");
     return c.json(await lines.list(date(q.date), { compact: q.compact === "1" }));
   });
+  routes.get("/line-colors", async (c) => c.json(await lines.colors()));
   routes.get("/lines/:line", zValidator("query", dateQuery, validationHook), async (c) =>
     c.json(await lines.get(c.req.param("line"), date(c.req.valid("query").date))),
   );
