@@ -101,6 +101,8 @@ All the tools only read data.
 
 **Timetable data: © Metro do Porto, CC BY 4.0.** This project corrects some errors in it and adds its own notices. If you show the data to other people, credit Metro do Porto too.
 
+**EU open data rules.** [Regulation (EU) 2017/1926](https://eur-lex.europa.eu/eli/reg_del/2017/1926/oj/eng), [updated in 2024](https://eur-lex.europa.eu/eli/reg_del/2024/490/oj/eng), requires transport operators to share timetables and fares, and in stages live delays and cancellations, for others to reuse. Licence terms may restrict that reuse as little as possible. In Portugal, this data is shared through the [National Access Point](https://nap-portugal.imt-ip.pt/nap/home). Metro do Porto's timetable is listed there under CC BY 4.0.
+
 ## Licence
 
 The code is under the [MIT licence](LICENSE). The data keeps the licences listed above.
