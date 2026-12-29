@@ -81,7 +81,7 @@ function setup(at = "2026-12-22T12:00:00+00:00", fake: Fake = standard(zip)) {
 const ids = (rows: { tripId: string }[]) => rows.map((r) => r.tripId);
 const flagged = (rows: { tripId: string; uncertain?: true }[]) => ids(rows.filter((r) => r.uncertain));
 const [natal] = NOTICES;
-const NOTICE = { text: natal!.text, sourceUrl: natal!.sourceUrl, publishedAt: "2026-12-21" };
+const NOTICE = { text: natal!.text, textEn: natal!.textEn, sourceUrl: natal!.sourceUrl, publishedAt: "2026-12-21" };
 
 describe("the Christmas notice", () => {
   it("24 December: removes late starts and the small hours, and marks what may not run", async () => {
@@ -228,10 +228,13 @@ describe("the Christmas notice", () => {
 
   it("the data is valid, and mistakes in it are refused", () => {
     expect(() => validateNotices(NOTICES)).not.toThrow();
-    const good: Notice = { id: "x", sourceUrl: "https://example.org/n", publishedAt: "2026-12-01", text: "t", rules: [{ serviceDate: "2026-12-31", lastStart: "20:00" }] };
+    const good: Notice = { id: "x", sourceUrl: "https://example.org/n", publishedAt: "2026-12-01", text: "t", textEn: "t", rules: [{ serviceDate: "2026-12-31", lastStart: "20:00" }] };
     expect(() => validateNotices([good])).not.toThrow();
     const bad: object[] = [
       { ...good, sourceUrl: "nope" },
+      { ...good, textEn: undefined },
+      { ...good, textEn: " " },
+      { ...good, textEn: "x".repeat(501) },
       { ...good, publishedAt: "2026-02-30" },
       { ...good, rules: [] },
       { ...good, rules: [{ serviceDate: "2026-12-31", lastStart: "8pm" }] },
