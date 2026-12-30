@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, legs, LINES, plannerZip, times, type Json } from "./planner-helpers.js";
 
+// The real notices of these days have tests of their own.
+vi.mock("../src/services/notices-data.js", () => ({ NOTICES: [] }));
+
 const at = (from: string, to: string, extra = "") => `/plan?from=${from}&to=${to}&date=2026-12-21&after=07:55${extra}`;
 
 afterEach(() => {

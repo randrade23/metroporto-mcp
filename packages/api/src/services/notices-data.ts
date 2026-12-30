@@ -20,22 +20,30 @@ export const NOTICES: readonly Notice[] = [
     ],
   },
   {
+    // What does run keeps no published times, so every train left is uncertain. The rules only take out what starts outside
+    // the announced hours: the closed lines share the common trunk with trains that run, so they cannot be taken out whole.
     id: "greve-total-ano-novo-2027",
-    sourceUrl: "https://eco.sapo.pt/2026/12/18/natal-e-passagem-de-ano-marcados-por-greves-nos-transportes-veja-as-datas-das-paralisacoes/",
-    publishedAt: "2026-12-18",
+    sourceUrl: "https://www.metrodoporto.pt/pages/630?news_id=667",
+    publishedAt: "2026-12-29",
     text:
-      "Greve total dos maquinistas do Metro do Porto, convocada pelo sindicato SMAQ, das 04h00 de 31 de dezembro de 2026 às 04h00 de 2 de janeiro de 2027. " +
-      "Pode não haver metro, incluindo na noite de passagem de ano: os horários listados podem não se realizar.",
+      "Greve no Metro do Porto: só circulam a linha D e o tronco comum a partir da Senhora da Hora; tudo o resto está encerrado. " +
+      "31 de dezembro: das 06h00 às 18h00, linha D só até Santo Ovídio e tronco comum até Estádio do Dragão, com duas viagens por sentido até às 07h00 e depois de 15 em 15 min. " +
+      "1 de janeiro: das 09h00 às 20h00, de 20 em 20 min, tronco comum só até Campanhã (estação Estádio do Dragão fechada). " +
+      "As horas listadas são do horário habitual e podem não se realizar.",
     period: { from: "2026-12-31T04:00", until: "2027-01-02T04:00", uncertain: true },
+    rules: [
+      { serviceDate: "2026-12-31", firstStart: "06:00", lastStart: "18:00" },
+      { serviceDate: "2027-01-01", firstStart: "09:00", lastStart: "20:00" },
+    ],
   },
   {
-    // The hours it covers each day were not announced, so no train is marked: the notice only informs.
+    // The operator announced small changes only, so no train is marked: the notice only informs.
     id: "greve-parcial-janeiro-2027",
-    sourceUrl: "https://eco.sapo.pt/2026/12/18/natal-e-passagem-de-ano-marcados-por-greves-nos-transportes-veja-as-datas-das-paralisacoes/",
-    publishedAt: "2026-12-18",
+    sourceUrl: "https://www.metrodoporto.pt/pages/337",
+    publishedAt: "2026-12-29",
     text:
-      "Greve parcial dos maquinistas do Metro do Porto, convocada pelo sindicato SMAQ, das 04h00 de 2 de janeiro às 04h00 de 9 de janeiro de 2027. " +
-      "Pode haver menos metros do que o horário indica; as horas abrangidas não são conhecidas.",
+      "Greve parcial dos maquinistas do Metro do Porto, das 04h00 de 2 de janeiro às 04h00 de 9 de janeiro de 2027. " +
+      "A 2 de janeiro e de 4 a 8 de janeiro há pequenos ajustes ao serviço, que as horas listadas podem não incluir: confirme a sua na página de horários do Metro do Porto.",
     period: { from: "2027-01-02T04:00", until: "2027-01-09T04:00" },
   },
 ];

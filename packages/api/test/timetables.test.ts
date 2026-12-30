@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { type Fake, type FeedSpec, feedZip, standard } from "./helpers.js";
 
+// The real notices of these days have tests of their own.
+vi.mock("../src/services/notices-data.js", () => ({ NOTICES: [] }));
+
 /**
  * Line A runs S1 - S2 - S3 (and back); one weekday trip turns back at S2. Line Bx runs S1 - S3 on weekdays only.
  * Weekday trips reach 25:20, Saturday's 25:40 (its last, S1 at 25:30). 8 and 25 December are holidays.

@@ -248,17 +248,27 @@ describe("the New Year strikes", () => {
   const at = "2026-12-28T12:00:00+00:00";
   const [, total, partial] = NOTICES;
 
-  it("31 December and 1 January: every train may not run; the 30th and the 2nd are not marked", async () => {
+  it("31 December and 1 January: only trains in the announced hours, all uncertain; the 30th is not marked", async () => {
     const { get } = setup(at);
-    for (const date of ["2026-12-31", "2027-01-01"]) {
+    for (const [date, left] of [["2026-12-31", ["day"]], ["2027-01-01", ["day", "t1950", "t2000"]]] as const) {
       const { body } = await get(`/stations/5746/departures?date=${date}`);
-      expect(body.departures.length, date).toBeGreaterThan(0);
+      expect(ids(body.departures), date).toEqual(left);
       expect(flagged(body.departures), date).toEqual(ids(body.departures));
       expect(body.notices.map((n: any) => n.text), date).toEqual([total!.text]);
     }
     const before = (await get("/stations/5746/departures?date=2026-12-30")).body;
     expect(before).not.toHaveProperty("notices");
     expect(flagged(before.departures)).toEqual([]);
+  });
+
+  it("after the last train of the 31st, says why and gives the next one, on the 1st", async () => {
+    const { body } = await setup("2026-12-31T19:00:00+00:00").get("/stations/5746/departures");
+    expect(body.departures).toEqual([]);
+    expect(body.nothingLeft.message).toContain(total!.text);
+    expect(body.nothingLeft.nextDeparture).toMatchObject({ tripId: "day", serviceDate: "2027-01-01", uncertain: true });
+    // The night trains of the 30th still run: the strike starts at 04:00.
+    const night = (await setup("2026-12-30T23:45:00+00:00").get("/stations/5746/departures")).body;
+    expect(ids(night.departures)).toEqual(["night"]);
   });
 
   it("2 to 8 January: the partial strike informs, and is gone from the 9th", async () => {
