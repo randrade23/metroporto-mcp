@@ -26,8 +26,8 @@ export const NOTICES: readonly Notice[] = [
     sourceUrl: "https://www.metrodoporto.pt/pages/630?news_id=667",
     publishedAt: "2026-12-29",
     text:
-      "Greve no Metro do Porto: só circulam a linha D e o tronco comum a partir da Senhora da Hora; tudo o resto está encerrado. " +
-      "31 de dezembro: das 06h00 às 18h00, linha D só até Santo Ovídio e tronco comum até Estádio do Dragão, com duas viagens por sentido até às 07h00 e depois de 15 em 15 min. " +
+      "Greve no Metro do Porto: só circulam a linha D até Santo Ovídio e o tronco comum a partir da Senhora da Hora; tudo o resto está encerrado. " +
+      "31 de dezembro: das 06h00 às 18h00, tronco comum até Estádio do Dragão, duas viagens por sentido até às 07h00 e depois de 15 em 15 min. " +
       "1 de janeiro: das 09h00 às 20h00, de 20 em 20 min, tronco comum só até Campanhã (estação Estádio do Dragão fechada). " +
       "As horas listadas são do horário habitual e podem não se realizar.",
     period: { from: "2026-12-31T04:00", until: "2027-01-02T04:00", uncertain: true },
